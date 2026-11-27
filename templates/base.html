@@ -1,0 +1,124 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="vi" data-theme="corporate">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#1d4ed8" />
+  <title>{% block title %}TAG · Công việc{% endblock %}</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="{% static 'pwa/icon.svg' %}" />
+  <link rel="stylesheet" href="{% static 'css/app.css' %}?v=6" />
+  <link rel="stylesheet" href="{% static 'css/print.css' %}?v=6" />
+  <script src="{% static 'vendor/htmx.min.js' %}" defer></script>
+</head>
+<body
+  class="bg-slate-50 text-slate-900 min-h-screen flex flex-col"
+  data-user-id="{% if request.user.is_authenticated %}{{ request.user.id }}{% else %}anon{% endif %}"
+  data-csrf-token="{{ csrf_token }}"
+  hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+>
+  {% if request.user.is_authenticated %}
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 no-print">
+    <div class="w-full max-w-[1920px] mx-auto px-3 sm:px-5 lg:px-6 py-2 flex flex-wrap items-center justify-between gap-2">
+      <!-- Trái: Gọn TAG · Công việc (Rút gọn A.1) -->
+      <a href="{{ nav_default_url }}" class="flex items-center gap-2 no-underline shrink-0">
+        <span class="w-7 h-7 rounded bg-primary text-primary-content font-bold text-xs flex items-center justify-center">TAG</span>
+        <span class="font-bold text-sm text-slate-900">TAG · Công việc</span>
+      </a>
+
+      <!-- Phải: Hộp Chuông thông báo cho mọi vai trò + Menu tài khoản -->
+      <div class="flex items-center gap-2 order-2 sm:order-3">
+        <details id="bellDropdown" class="dropdown dropdown-end">
+          <summary
+            title="Thông báo của bạn"
+            hx-get="/notifications/list/"
+            hx-target="#notifDropdownBody"
+            hx-swap="innerHTML"
+            class="btn btn-ghost btn-sm border border-slate-200 bg-white relative px-2.5 list-none cursor-pointer"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-slate-700">
+              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+              <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+            </svg>
+            <span
+              id="bellPollHost"
+              hx-get="/notifications/bell/"
+              hx-trigger="every 60s, tagRefreshBell from:body"
+              hx-swap="innerHTML"
+            >
+              {% include "partials/_bell.html" %}
+            </span>
+          </summary>
+          <div id="notifDropdownBody" class="dropdown-content z-50 mt-2">
+            <div class="w-[340px] bg-white border border-slate-200 rounded-xl shadow-xl p-6 text-center text-xs text-slate-400">
+              Đang tải thông báo...
+            </div>
+          </div>
+        </details>
+
+        <div class="dropdown dropdown-end">
+          <div tabindex="0" role="button" class="btn btn-ghost btn-sm border border-slate-200 bg-slate-50 gap-2 px-2">
+            <span class="w-6 h-6 rounded-full bg-primary/15 text-primary text-xs font-bold flex items-center justify-center">{{ request.user.initials }}</span>
+            <span class="hidden sm:inline text-xs font-semibold text-slate-800 max-w-[140px] truncate">{{ request.user.full_name }}</span>
+          </div>
+          <div tabindex="0" class="dropdown-content z-50 mt-1.5 w-72 rounded-lg border border-slate-200 bg-white shadow-lg p-3.5 text-xs space-y-2.5">
+            <div>
+              <div class="font-bold text-sm text-slate-900">{{ request.user.full_name }}</div>
+              <div class="text-slate-500">@{{ request.user.username }}{% if request.user.job_title %} · {{ request.user.job_title }}{% endif %}</div>
+              <div class="mt-1"><span class="badge badge-sm badge-primary badge-soft font-semibold">{{ nav_role_label }}</span></div>
+            </div>
+            <div class="pt-2 border-t border-slate-100 flex justify-between gap-2">
+              <span class="text-slate-500">Phòng ban</span>
+              <strong class="text-slate-800 text-right">{{ nav_dept_codes }}</strong>
+            </div>
+            {% if request.user.is_staff %}
+            <a href="/admin/" class="btn btn-outline btn-xs w-full">Trang Quản trị hệ thống (/admin)</a>
+            {% endif %}
+            <form method="post" action="/logout/" class="pt-1 border-t border-slate-100">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-ghost btn-xs w-full text-error">Đăng xuất</button>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <!-- Giữa: Thanh chuyển tab đúng phân quyền (cuộn ngang mượt trên điện thoại) -->
+      <nav class="order-3 sm:order-2 w-full sm:w-auto flex items-center gap-1 overflow-x-auto pt-1 sm:pt-0 border-t sm:border-t-0 border-slate-100">
+        {% for tab in nav_tabs %}
+        <a
+          href="{{ tab.url }}"
+          class="px-3 py-1.5 rounded text-xs font-semibold whitespace-nowrap inline-flex items-center gap-1.5 transition-colors {% if active_tab == tab.key %}bg-primary text-primary-content{% else %}text-slate-600 hover:bg-slate-100 hover:text-slate-900{% endif %}"
+        >
+          <span>{{ tab.label }}</span>
+          {% if tab.badge > 0 %}
+          <span class="badge badge-xs badge-error text-white font-bold tabular-nums">{{ tab.badge }}</span>
+          {% endif %}
+        </a>
+        {% endfor %}
+      </nav>
+    </div>
+  </header>
+  {% endif %}
+
+  <main class="w-full max-w-[1920px] mx-auto px-3 sm:px-5 lg:px-6 py-4 flex-1">
+    {% block content %}{% endblock %}
+  </main>
+
+  <!-- Hộp thoại Tạo / Giao việc -->
+  <dialog id="createDialog" class="modal tag-modal-responsive">
+    <div id="createDialogBody" class="modal-box tag-create-box p-0 bg-white overflow-hidden"></div>
+  </dialog>
+
+  <!-- Hộp thoại Chi tiết công việc 2 cột dạng chữ nhật ngang -->
+  <dialog id="detailDialog" class="modal tag-modal-responsive">
+    <div id="detailDialogBody" class="modal-box tag-detail-box p-0 bg-white overflow-hidden flex flex-col"></div>
+  </dialog>
+
+  <!-- Vùng thông báo nổi xếp hàng 3 sắc thái -->
+  <div id="toastStack" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 no-print"></div>
+
+  <script src="{% static 'js/app.js' %}" defer></script>
+  {% block extra_js %}{% endblock %}
+</body>
+</html>

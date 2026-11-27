@@ -1,0 +1,213 @@
+{% load tag_ui %}
+<div class="space-y-3">
+  <!-- Bỏ lời chào dài (Rút gọn B.2): Tiêu đề + Thanh nháp chưa lưu cùng 1 hàng -->
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <h1 class="text-base font-bold text-slate-900">Việc của tôi</h1>
+
+    <div id="draftToolbar" class="hidden flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-md border border-amber-300 bg-amber-50 text-xs">
+      <span id="draftCountText" class="font-semibold text-amber-900"></span>
+      <span id="draftMissingWarn" class="hidden text-error font-semibold"></span>
+      <button id="btnSaveAllDrafts" type="button" onclick="saveAllDailyDrafts()" class="btn btn-xs btn-primary">Lưu tất cả nhật ký</button>
+      <button type="button" onclick="discardAllDrafts()" class="btn btn-xs btn-ghost text-slate-600">Bỏ nháp</button>
+    </div>
+  </div>
+
+  <!-- 1 THANH LỌC DUY NHẤT CÓ SỐ ĐẾM (Gộp 4 thẻ + 3 tab + 2 lối tắt — Rút gọn B.2) -->
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <div class="flex items-center gap-1.5 overflow-x-auto pb-1">
+      <a href="/my-tasks/?filter=todo{% if priority_filter %}&priority={{ priority_filter }}{% endif %}" class="btn btn-sm text-xs {% if active_filter == 'todo' %}btn-primary{% else %}btn-outline bg-white{% endif %}">
+        Cần làm ({{ counts.todo }})
+      </a>
+      <a href="/my-tasks/?filter=urgent_today{% if priority_filter %}&priority={{ priority_filter }}{% endif %}" class="btn btn-sm text-xs {% if active_filter == 'urgent_today' %}btn-error text-white{% else %}btn-outline bg-white {% if counts.urgent_today > 0 %}text-error border-error/40{% endif %}{% endif %}">
+        Quá hạn &amp; hôm nay ({{ counts.urgent_today }})
+      </a>
+      {% if counts.blocked > 0 or active_filter == 'blocked' %}
+      <a href="/my-tasks/?filter=blocked{% if priority_filter %}&priority={{ priority_filter }}{% endif %}" class="btn btn-sm text-xs {% if active_filter == 'blocked' %}btn-error text-white{% else %}btn-outline bg-white text-error border-error/40{% endif %}">
+        Đang vướng ({{ counts.blocked }})
+      </a>
+      {% endif %}
+      <a href="/my-tasks/?filter=review{% if priority_filter %}&priority={{ priority_filter }}{% endif %}" class="btn btn-sm text-xs {% if active_filter == 'review' %}btn-primary{% else %}btn-outline bg-white{% endif %}">
+        Chờ duyệt ({{ counts.review }})
+      </a>
+      <a href="/my-tasks/?filter=done{% if priority_filter %}&priority={{ priority_filter }}{% endif %}" class="btn btn-sm text-xs {% if active_filter == 'done' %}btn-primary{% else %}btn-outline bg-white{% endif %}">
+        Đã nghiệm thu ({{ counts.done }})
+      </a>
+    </div>
+
+    <form method="get" action="/my-tasks/" class="shrink-0">
+      <input type="hidden" name="filter" value="{{ active_filter }}" />
+      <select name="priority" onchange="this.form.submit()" class="select select-bordered select-sm !w-auto min-w-[140px] text-xs bg-white">
+        <option value="">Mọi mức ưu tiên</option>
+        {% for val, lbl in priorities %}
+        <option value="{{ val }}" {% if priority_filter == val %}selected{% endif %}>{{ lbl }}</option>
+        {% endfor %}
+      </select>
+    </form>
+  </div>
+
+  <!-- Danh sách đầu việc + Ghi nhật ký 10 giây tại chỗ (Rút gọn B.4) -->
+  {% if task_items %}
+  <div class="space-y-2.5">
+    {% for item in task_items %}
+    <div class="bg-white border border-slate-200 rounded-lg overflow-hidden">
+      <div class="p-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="font-mono text-xs text-slate-500">{{ item.task.code }}</span>
+            <button
+              type="button"
+              onclick="openDetailModal('{{ item.task.id }}')"
+              class="text-sm font-bold text-slate-900 hover:underline text-left cursor-pointer"
+            >{{ item.task.title }}</button>
+            {% priority_badge item.task.priority compact=True %}
+            {% status_badge item.task.status %}
+          </div>
+          <div class="text-xs text-slate-500 mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
+            <span>{{ item.task.parent.code }} · {{ item.task.parent.title }}</span>
+            <span class="{% if item.is_overdue %}text-error font-bold{% endif %}">
+              Hạn {{ item.task.due_date|date_vn }}{% if item.is_overdue %} (Quá hạn){% endif %}
+            </span>
+            <span>Tiến độ <strong class="text-slate-800">{{ item.task.progress }}%</strong></span>
+            {% if item.task.comment_count > 0 %}<span>{{ item.task.comment_count }} trao đổi</span>{% endif %}
+            {% if item.task.attachment_count > 0 %}<span>{{ item.task.attachment_count }} tệp</span>{% endif %}
+          </div>
+          {% if item.task.blocker_note %}
+          <div class="text-xs text-error mt-1">Vướng mắc: {{ item.task.blocker_note }}</div>
+          {% endif %}
+        </div>
+
+        <!-- Nút thao tác nhanh 1 chạm -->
+        <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+          {% if item.task.status != 'done' %}
+          <button type="button" onclick="toggleLogPanel('{{ item.task.id }}')" class="btn btn-sm btn-outline bg-white text-xs mobile-touch-btn">
+            Nhật ký hôm nay{% if item.today_log %} ✓{% endif %}
+          </button>
+          {% endif %}
+
+          {% if item.task.status == 'not_started' %}
+          <form
+            hx-post="/nodes/{{ item.task.id }}/action/start/"
+            hx-swap="none"
+            hx-disabled-elt="find button"
+          >
+            {% csrf_token %}
+            <input type="hidden" name="from_list" value="1" />
+            <button type="submit" class="btn btn-sm btn-primary text-xs mobile-touch-btn">Bắt đầu</button>
+          </form>
+          {% elif item.task.status == 'in_progress' %}
+          <button
+            type="button"
+            onclick="openDetailModal('{{ item.task.id }}', 'comments', 'submit')"
+            class="btn btn-sm btn-success text-white text-xs mobile-touch-btn"
+          >
+            {% if item.is_self_managed %}Hoàn thành{% else %}Báo xong{% endif %}
+          </button>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Khung mở rộng Ghi nhật ký hôm nay (mặc định gọn 10 giây — B.4; tuyệt đối KHÔNG điền sẵn chỉ thị!) -->
+      {% if item.task.status != 'done' %}
+      <div id="logPanel-{{ item.task.id }}" class="hidden border-t border-slate-100 bg-slate-50 p-3.5 space-y-3">
+        <form
+          data-daily-form
+          data-task-id="{{ item.task.id }}"
+          hx-post="/my-tasks/{{ item.task.id }}/daily-log/"
+          hx-swap="none"
+          hx-disabled-elt="find button[type='submit']"
+          class="space-y-2.5"
+        >
+          {% csrf_token %}
+          <div>
+            <label class="text-xs font-semibold text-slate-700 block mb-1">
+              Mô tả công việc hôm nay ({{ today_vn|date_vn }}) <span class="text-error">*</span>
+            </label>
+            <textarea
+              name="work_done"
+              rows="2"
+              required
+              placeholder="Ghi ngắn gọn công việc đã thực hiện hôm nay..."
+              class="textarea textarea-bordered textarea-sm w-full bg-white text-xs"
+            >{% if item.today_log %}{{ item.today_log.work_done }}{% endif %}</textarea>
+          </div>
+
+          <div
+            id="logExtras-{{ item.task.id }}"
+            data-log-extras
+            class="{% if not item.today_log or not item.today_log.result and not item.today_log.issues %}hidden{% endif %} grid grid-cols-1 sm:grid-cols-2 gap-2"
+          >
+            <div>
+              <label class="text-xs text-slate-600 block mb-1">Kết quả đạt được</label>
+              <input
+                type="text"
+                name="result"
+                value="{% if item.today_log %}{{ item.today_log.result }}{% endif %}"
+                placeholder="Kết quả cụ thể..."
+                class="input input-bordered input-sm w-full bg-white text-xs"
+              />
+            </div>
+            <div>
+              <label class="text-xs text-slate-600 block mb-1">Khó khăn / Vướng mắc</label>
+              <input
+                type="text"
+                name="issues"
+                value="{% if item.today_log %}{{ item.today_log.issues }}{% endif %}"
+                placeholder="Vướng mắc phát sinh (nếu có)..."
+                class="input input-bordered input-sm w-full bg-white text-xs"
+              />
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2.5 pt-1">
+            <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 flex-1 min-w-[200px]">
+              <span>Tiến độ:</span>
+              <strong data-progress-readout class="tabular-nums w-10">{% if item.today_log %}{{ item.today_log.progress }}{% else %}{{ item.task.progress }}{% endif %}%</strong>
+              <input
+                type="range"
+                name="progress"
+                min="0"
+                max="100"
+                step="5"
+                value="{% if item.today_log %}{{ item.today_log.progress }}{% else %}{{ item.task.progress }}{% endif %}"
+                class="range range-xs range-primary flex-1"
+              />
+            </label>
+
+            <div class="flex items-center gap-1.5">
+              {% if not item.today_log or not item.today_log.result and not item.today_log.issues %}
+              <button type="button" onclick="toggleLogExtras('{{ item.task.id }}', this)" class="btn btn-xs btn-ghost text-slate-600">
+                + Kết quả / Vướng mắc
+              </button>
+              {% endif %}
+              <button type="submit" class="btn btn-sm btn-primary text-xs">Lưu nhật ký</button>
+            </div>
+          </div>
+        </form>
+
+        <!-- Lịch sử nhật ký 7 ngày gần nhất (không gồm hôm nay — Đặc tả 7.4) -->
+        {% if item.recent_logs %}
+        <div class="pt-2 border-t border-slate-200/70 space-y-1.5">
+          <div class="text-xs font-semibold text-slate-500">Nhật ký 7 ngày gần nhất</div>
+          {% for rl in item.recent_logs %}
+          <div class="text-xs text-slate-700 bg-white border border-slate-200/80 rounded px-2.5 py-1.5 flex flex-wrap justify-between gap-2">
+            <div>
+              <strong class="tabular-nums text-slate-900">{{ rl.log_date|short_date_vn }}</strong>: {{ rl.work_done }}
+              {% if rl.result %}<span class="text-slate-500"> · KQ: {{ rl.result }}</span>{% endif %}
+              {% if rl.issues %}<span class="text-error"> · Vướng: {{ rl.issues }}</span>{% endif %}
+            </div>
+            <span class="font-mono tabular-nums font-semibold text-slate-600">{{ rl.progress }}%</span>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="bg-white border border-slate-200 rounded-lg p-8 text-center text-xs text-slate-500">
+    Không có đầu việc nào trong nhóm này.
+  </div>
+  {% endif %}
+</div>

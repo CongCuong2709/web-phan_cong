@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Cây công việc — TAG{% endblock %}
+
+{% block content %}
+<div
+  id="pageRefreshHost"
+  hx-get="{{ request.get_full_path }}{% if '?' in request.get_full_path %}&{% else %}?{% endif %}partial=1"
+  hx-trigger="tagDoRefresh"
+  hx-swap="innerHTML"
+>
+  {% include "tree/_content.html" %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function toggleMobileGantt(btn) {
+  const host = document.getElementById("treeGanttWrapper");
+  const outer = document.getElementById("treeScrollOuter");
+  const canvas = document.getElementById("treeInnerCanvas");
+  if (!host) return;
+  const showing = host.dataset.mobileGantt === "1";
+  host.dataset.mobileGantt = showing ? "0" : "1";
+  if (outer) outer.classList.toggle("overflow-x-auto", !showing);
+  if (canvas) canvas.style.minWidth = showing ? "" : "720px";
+  host.querySelectorAll("[data-mobile-gantt-col]").forEach((el) => {
+    el.classList.toggle("hidden", showing);
+    el.classList.toggle("flex", !showing);
+  });
+  host.querySelectorAll("[data-mobile-inline-meta]").forEach((el) => {
+    el.classList.toggle("hidden", !showing);
+  });
+  btn.textContent = showing ? "Lịch tháng" : "Ẩn lịch tháng";
+  btn.classList.toggle("btn-primary", !showing);
+  btn.classList.toggle("btn-outline", showing);
+}
+</script>
+{% endblock %}

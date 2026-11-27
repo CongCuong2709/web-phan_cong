@@ -1,0 +1,17 @@
+{
+  "name": "Hệ thống Công việc và Báo cáo TAG",
+  "short_name": "TAG Công việc",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#1d4ed8",
+  "lang": "vi",
+  "icons": [
+    {
+      "src": "/static/pwa/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

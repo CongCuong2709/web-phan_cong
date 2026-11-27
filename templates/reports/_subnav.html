@@ -1,0 +1,11 @@
+<div class="flex flex-wrap items-center justify-between gap-2 no-print">
+  <h1 class="text-base font-bold text-slate-900">Báo cáo</h1>
+  <div class="join border border-slate-200 rounded bg-white">
+    {% for sub in report_subtabs %}
+    <a
+      href="{{ sub.url }}"
+      class="btn btn-sm join-item text-xs {% if active_sub == sub.key %}btn-primary{% else %}btn-ghost{% endif %}"
+    >{{ sub.label }}</a>
+    {% endfor %}
+  </div>
+</div>

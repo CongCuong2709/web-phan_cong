@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% load tag_ui %}
+{% block title %}Chi tiết báo cáo tuần — {{ author.full_name }}{% endblock %}
+
+{% block content %}
+<div class="space-y-3.5">
+  {% include "reports/_subnav.html" %}
+
+  <div class="print-only mb-4">
+    <h1 class="text-lg font-bold">BÁO CÁO CÔNG VIỆC TUẦN — TAG</h1>
+    <div class="text-xs mt-1">
+      Nhân sự: <strong>{{ author.full_name }}</strong> ({{ author.role_display_label }}) ·
+      Phòng ban: {{ author.department_codes|join:", " }} ·
+      Tuần: <strong>{{ week_start|date_vn }} – {{ week_end|date_vn }}</strong>
+    </div>
+  </div>
+
+  <div class="bg-white border border-slate-200 rounded-lg overflow-hidden">
+    <div class="p-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 no-print">
+      <div class="flex items-center gap-2">
+        <a href="/reports/summary/?week={{ week_start|date:'Y-m-d' }}" class="btn btn-sm btn-outline bg-white text-xs">← Quay lại danh sách</a>
+        <div class="text-xs">
+          <strong class="text-slate-900">{{ author.full_name }}</strong>
+          <span class="text-slate-500">· {{ author.department_codes|join:", " }} · Tuần {{ week_start|date_vn }} – {{ week_end|date_vn }}</span>
+        </div>
+      </div>
+      <button type="button" onclick="window.print()" class="btn btn-sm btn-outline bg-white text-xs">In / PDF</button>
+    </div>
+
+    <div class="p-3.5 overflow-x-auto">
+      {% if items %}
+      <table class="table table-sm w-full text-xs">
+        <thead class="bg-slate-50 text-slate-600">
+          <tr>
+            <th class="w-10">STT</th>
+            <th class="w-[28%]">Tên công việc</th>
+            <th class="w-[30%]">Kết quả đạt được</th>
+            <th class="w-[14%]">Trạng thái</th>
+            <th>Vướng mắc / Đề xuất</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for it in items %}
+          <tr>
+            <td class="tabular-nums">{{ forloop.counter }}</td>
+            <td class="font-medium text-slate-900">{{ it.task_name|default:"—" }}</td>
+            <td>{{ it.result|default:"—" }}</td>
+            <td>{% weekly_status_badge it.status %}</td>
+            <td class="{% if it.issues %}text-error{% endif %}">{{ it.issues|default:"—" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <div class="py-8 text-center text-xs text-slate-500">{{ author.full_name }} chưa lập báo cáo cho tuần này.</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

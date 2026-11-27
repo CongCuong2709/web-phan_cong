@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}Đăng nhập — Hệ thống TAG{% endblock %}
+
+{% block content %}
+<div class="min-h-[82vh] flex items-center justify-center py-6">
+  <div class="w-full max-w-md bg-white border border-slate-200 rounded-lg shadow-sm p-6 space-y-5">
+    <div class="flex items-center gap-3">
+      <span class="w-10 h-10 rounded-md bg-primary text-primary-content font-bold text-sm flex items-center justify-center">TAG</span>
+      <div>
+        <h1 class="text-base font-bold text-slate-900">Hệ thống Công việc và Báo cáo TAG</h1>
+        <p class="text-xs text-slate-500">{% if mode == 'change_password' %}Đổi mật khẩu tài khoản{% else %}Đăng nhập tài khoản nội bộ{% endif %}</p>
+      </div>
+    </div>
+
+    {% if success_msg %}
+    <div class="alert alert-success text-xs py-2.5">{{ success_msg }}</div>
+    {% endif %}
+    {% if error_msg %}
+    <div class="alert alert-error text-xs py-2.5">{{ error_msg }}</div>
+    {% endif %}
+
+    {% if mode == 'change_password' %}
+    <form method="post" action="/change-password/" class="space-y-3.5">
+      {% csrf_token %}
+      <div>
+        <label class="text-xs font-semibold text-slate-700 block mb-1">Tên đăng nhập</label>
+        <input type="text" name="username" value="{{ prefill_username }}" required autocomplete="username" class="input input-bordered input-sm w-full text-sm" placeholder="Ví dụ: KhanhNH" />
+      </div>
+      <div>
+        <label class="text-xs font-semibold text-slate-700 block mb-1">Mật khẩu hiện tại</label>
+        <div class="join w-full">
+          <input id="pwCur" type="password" name="current_password" required autocomplete="current-password" class="input input-bordered input-sm join-item w-full text-sm" />
+          <button type="button" onclick="togglePw('pwCur', this)" class="btn btn-sm join-item border-slate-300 text-xs">Hiện</button>
+        </div>
+      </div>
+      <div>
+        <label class="text-xs font-semibold text-slate-700 block mb-1">Mật khẩu mới</label>
+        <div class="join w-full">
+          <input id="pwNew" type="password" name="new_password" required autocomplete="new-password" class="input input-bordered input-sm join-item w-full text-sm" />
+          <button type="button" onclick="togglePw('pwNew', this)" class="btn btn-sm join-item border-slate-300 text-xs">Hiện</button>
+        </div>
+      </div>
+      <div>
+        <label class="text-xs font-semibold text-slate-700 block mb-1">Xác nhận mật khẩu mới</label>
+        <div class="join w-full">
+          <input id="pwConf" type="password" name="confirm_password" required autocomplete="new-password" class="input input-bordered input-sm join-item w-full text-sm" />
+          <button type="button" onclick="togglePw('pwConf', this)" class="btn btn-sm join-item border-slate-300 text-xs">Hiện</button>
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary btn-sm w-full mobile-touch-btn">Xác nhận đổi mật khẩu</button>
+      <div class="text-center pt-1">
+        <a href="/login/" class="link link-primary text-xs font-medium">Quay lại Đăng nhập</a>
+      </div>
+    </form>
+    {% else %}
+    <form method="post" action="/login/" class="space-y-3.5">
+      {% csrf_token %}
+      {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}" />{% endif %}
+      <div>
+        <label class="text-xs font-semibold text-slate-700 block mb-1">Tên đăng nhập</label>
+        <input type="text" name="username" value="{{ prefill_username }}" required autofocus autocomplete="username" class="input input-bordered input-sm w-full text-sm" placeholder="Nhập tên đăng nhập" />
+      </div>
+      <div>
+        <label class="text-xs font-semibold text-slate-700 block mb-1">Mật khẩu</label>
+        <div class="join w-full">
+          <input id="pwLogin" type="password" name="password" required autocomplete="current-password" class="input input-bordered input-sm join-item w-full text-sm" />
+          <button type="button" onclick="togglePw('pwLogin', this)" class="btn btn-sm join-item border-slate-300 text-xs">Hiện</button>
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary btn-sm w-full mobile-touch-btn">Đăng nhập</button>
+      <div class="text-center pt-1">
+        <a href="/login/?mode=change_password" class="link link-hover text-xs text-slate-600">Đổi mật khẩu tài khoản</a>
+      </div>
+    </form>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function togglePw(id, btn) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const show = el.type === "password";
+  el.type = show ? "text" : "password";
+  btn.textContent = show ? "Ẩn" : "Hiện";
+}
+</script>
+{% endblock %}

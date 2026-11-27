@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Việc của tôi — TAG{% endblock %}
+
+{% block content %}
+<div
+  id="myTasksRoot"
+  data-user-id="{{ request.user.id }}"
+  data-today-vn="{{ today_iso }}"
+>
+  <div
+    id="pageRefreshHost"
+    hx-get="{{ request.get_full_path }}{% if '?' in request.get_full_path %}&{% else %}?{% endif %}partial=1"
+    hx-trigger="tagDoRefresh"
+    hx-swap="innerHTML"
+  >
+    {% include "my_tasks/_content.html" %}
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/daily-draft.js' %}" defer></script>
+{% endblock %}

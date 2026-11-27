@@ -1,0 +1,628 @@
+{% load tag_ui %}
+<div class="flex flex-col h-full max-h-[88vh] bg-slate-50">
+  <!-- HEADER HỘP THOẠI: Nền trắng sạch, mã màu xanh nhẹ + tiêu đề đậm + nút đóng -->
+  <div class="px-5 py-3.5 bg-white border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
+    <div class="min-w-0 flex items-center gap-2.5">
+      <span class="px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-mono text-xs font-semibold shrink-0">{{ node.code }}</span>
+      <h2 class="text-sm sm:text-base font-bold text-slate-900 truncate">{{ node.title }}</h2>
+      {% if is_archived_branch %}
+      <span class="badge badge-sm badge-ghost shrink-0">Đã lưu trữ</span>
+      {% endif %}
+    </div>
+    <button type="button" onclick="closeDetailModal()" class="btn btn-ghost btn-xs text-slate-500 hover:text-slate-900" title="Đóng (Esc)">✕</button>
+  </div>
+
+  <!-- THÂN HỘP THOẠI 2 CỘT TRÊN NỀN SLATE-50 VỚI CÁC THẺ TRẮNG BO GÓC -->
+  <div class="grid grid-cols-1 md:grid-cols-[1fr_320px] gap-4 p-4 sm:p-5 overflow-y-auto flex-1">
+    <!-- ==================== CỘT TRÁI (~68%) ==================== -->
+    <div class="space-y-3.5 min-w-0">
+      <!-- Nhãn tầng nổi bật ở góc trên trái -->
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span class="inline-flex items-center px-2.5 py-0.5 rounded text-xs font-semibold text-white {% if node.level == 1 %}bg-blue-800{% elif node.level == 2 %}bg-sky-700{% elif node.level == 3 %}bg-teal-700{% else %}bg-blue-700{% endif %}">
+          Tầng {{ node.level }}: {{ node.get_level_display }}
+        </span>
+        {% if node.parent %}
+        <span class="text-xs text-slate-500 truncate">Thuộc: <strong class="text-slate-700">{{ node.parent.code }} · {{ node.parent.title }}</strong></span>
+        {% endif %}
+      </div>
+
+      {% if edit_mode %}
+      <!-- CHẾ ĐỘ CHỈNH SỬA INLINE TRONG THẺ TRẮNG -->
+      <form
+        hx-post="/nodes/{{ node.id }}/edit/"
+        hx-target="#detailDialogBody"
+        hx-swap="innerHTML"
+        hx-disabled-elt="find button[type='submit']"
+        class="bg-white border border-slate-200 rounded-xl p-4 space-y-3 text-xs shadow-2xs"
+      >
+        {% csrf_token %}
+        <div class="font-bold text-slate-900 text-sm">Chỉnh sửa thông tin {{ node.get_level_display }}</div>
+        <div class="grid grid-cols-1 sm:grid-cols-[140px_1fr] gap-3">
+          <div>
+            <label class="font-semibold text-slate-600 block mb-1">Mã hiển thị</label>
+            <input type="text" name="code" value="{{ node.code }}" required class="input input-bordered input-sm w-full font-mono text-xs bg-white" />
+          </div>
+          <div>
+            <label class="font-semibold text-slate-600 block mb-1">Tiêu đề</label>
+            <input type="text" name="title" value="{{ node.title }}" required class="input input-bordered input-sm w-full text-xs bg-white" />
+          </div>
+        </div>
+
+        <div>
+          <label class="font-semibold text-slate-600 block mb-1">Chỉ thị / Mô tả công việc</label>
+          <textarea name="description" rows="3" class="textarea textarea-bordered textarea-sm w-full text-xs bg-white">{{ node.description }}</textarea>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="font-semibold text-slate-600 block mb-1">Ngày bắt đầu</label>
+            <input type="date" name="start_date" value="{% if node.start_date %}{{ node.start_date|date:'Y-m-d' }}{% endif %}" class="input input-bordered input-sm w-full text-xs bg-white tabular-nums" />
+          </div>
+          <div>
+            <label class="font-semibold text-slate-600 block mb-1">Hạn chót</label>
+            <input type="date" name="due_date" value="{% if node.due_date %}{{ node.due_date|date:'Y-m-d' }}{% endif %}" class="input input-bordered input-sm w-full text-xs bg-white tabular-nums" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {% if can_change_owner and edit_owners %}
+          <div>
+            <label class="font-semibold text-slate-600 block mb-1">Người phụ trách</label>
+            <select name="owner_id" class="select select-bordered select-sm w-full text-xs bg-white">
+              {% for o in edit_owners %}
+              <option value="{{ o.id }}" {% if o.id == node.owner_id %}selected{% endif %}>{{ o.full_name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          {% endif %}
+
+          {% if node.level == 3 and can_change_dept %}
+          <div>
+            <label class="font-semibold text-slate-600 block mb-1">Phòng ban</label>
+            <select name="department_id" class="select select-bordered select-sm w-full text-xs bg-white">
+              {% for d in edit_depts %}
+              <option value="{{ d.id }}" {% if d.id == node.department_id %}selected{% endif %}>{{ d.code }} — {{ d.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          {% endif %}
+
+          {% if node.level == 4 %}
+          <div>
+            <label class="font-semibold text-slate-600 block mb-1">Mức ưu tiên</label>
+            <select name="priority" class="select select-bordered select-sm w-full text-xs bg-white">
+              {% for val, lbl in priorities %}
+              <option value="{{ val }}" {% if val == node.priority %}selected{% endif %}>{{ lbl }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label class="font-semibold text-slate-600 block mb-1">Tiến độ (%)</label>
+            <input type="number" name="progress" min="0" max="100" value="{{ node.progress }}" class="input input-bordered input-sm w-full text-xs bg-white tabular-nums" />
+          </div>
+          {% endif %}
+
+          {% if editable_statuses %}
+          <div>
+            <label class="font-semibold text-slate-600 block mb-1">Trạng thái</label>
+            <select name="status" class="select select-bordered select-sm w-full text-xs bg-white">
+              {% for val, lbl in editable_statuses %}
+              <option value="{{ val }}" {% if val == node.status %}selected{% endif %}>{{ lbl }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          {% endif %}
+        </div>
+
+        {% if node.level == 2 %}
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="font-semibold text-slate-600 block mb-1">Ghi chú điều hành</label>
+            <input type="text" name="exec_note" value="{{ node.exec_note }}" class="input input-bordered input-sm w-full text-xs bg-white" />
+          </div>
+          <div>
+            <label class="font-semibold text-slate-600 block mb-1">Cảnh báo điểm nghẽn</label>
+            <input type="text" name="bottleneck_alert" value="{{ node.bottleneck_alert }}" class="input input-bordered input-sm w-full text-xs bg-white" />
+          </div>
+        </div>
+        {% endif %}
+
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+          <button type="button" hx-get="/nodes/{{ node.id }}/detail/" hx-target="#detailDialogBody" hx-swap="innerHTML" class="btn btn-sm btn-ghost text-xs">Hủy</button>
+          <button type="submit" class="btn btn-sm btn-primary text-xs">Lưu thay đổi</button>
+        </div>
+      </form>
+      {% else %}
+      <!-- THẺ 1: CHỈ THỊ / MÔ TẢ CÔNG VIỆC -->
+      <div class="bg-white border border-slate-200/90 rounded-xl p-4 space-y-1.5 text-xs">
+        <div class="text-xs font-semibold text-slate-500 uppercase tracking-wide">Chỉ thị / Mô tả công việc</div>
+        <div class="text-slate-800 text-sm whitespace-pre-line leading-relaxed">{{ node.description|default:"Chưa có mô tả chi tiết." }}</div>
+        {% if node.level == 2 and node.exec_note %}
+        <div class="mt-2 p-2.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-900">
+          <strong>Ghi chú điều hành:</strong> {{ node.exec_note }}
+        </div>
+        {% endif %}
+        {% if node.level == 2 and node.bottleneck_alert %}
+        <div class="mt-2 p-2.5 rounded-lg border border-red-200 bg-red-50 text-red-800">
+          <strong>Cảnh báo điểm nghẽn:</strong> {{ node.bottleneck_alert }}
+        </div>
+        {% endif %}
+      </div>
+      {% endif %}
+
+      <!-- THẺ 2: TỆP KHI GIAO VIỆC (N) -->
+      <div class="bg-white border border-slate-200/90 rounded-xl p-4 space-y-2.5 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="font-semibold text-slate-500 uppercase tracking-wide">Tệp khi giao việc ({{ assignment_files|length }})</span>
+          {% if can_manage_files %}
+          <form
+            hx-post="/nodes/{{ node.id }}/attachments/upload/"
+            hx-encoding="multipart/form-data"
+            hx-target="#detailDialogBody"
+            hx-swap="innerHTML"
+            class="inline-flex items-center gap-1.5"
+          >
+            {% csrf_token %}
+            <label class="btn btn-xs btn-outline cursor-pointer">
+              + Đính kèm tệp
+              <input
+                type="file"
+                name="files"
+                multiple
+                data-compress-photos="1"
+                accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,.pptx"
+                onchange="this.form.requestSubmit()"
+                class="hidden"
+              />
+            </label>
+          </form>
+          {% endif %}
+        </div>
+
+        {% if assignment_files %}
+        <div class="flex flex-wrap gap-2">
+          {% for att in assignment_files %}
+          <div class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50">
+            <a href="/attachments/{{ att.id }}/download/" class="text-primary font-medium hover:underline truncate max-w-[260px]" title="{{ att.original_name }}">
+              📎 {{ att.original_name }}
+            </a>
+            <span class="text-slate-400">({{ att.size_display }})</span>
+            {% if att.can_delete %}
+            <form hx-post="/attachments/{{ att.id }}/delete/" hx-target="#detailDialogBody" hx-swap="innerHTML" hx-confirm="Xóa tệp giao việc '{{ att.original_name }}'?">
+              {% csrf_token %}
+              <button type="submit" class="text-error hover:underline font-bold ml-1">✕</button>
+            </form>
+            {% endif %}
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="text-slate-400 italic">Người giao chưa đính kèm tệp nào.</div>
+        {% endif %}
+      </div>
+
+      <!-- THANH CHUYỂN TAB GẠCH CHÂN: TRAO ĐỔI (N) [1 vướng mắc] | LỊCH SỬ -->
+      <div class="border-b border-slate-200 flex items-center gap-5 pt-1">
+        {% if node.level == 4 %}
+        <button
+          type="button"
+          hx-get="/nodes/{{ node.id }}/detail/?tab=comments"
+          hx-target="#detailDialogBody"
+          hx-swap="innerHTML"
+          class="pb-2.5 text-xs font-semibold inline-flex items-center gap-1.5 border-b-2 transition-colors cursor-pointer {% if tab == 'comments' %}border-blue-700 text-blue-700{% else %}border-transparent text-slate-500 hover:text-slate-800{% endif %}"
+        >
+          <span>Trao đổi ({{ comments|length }})</span>
+          {% if blocker_unresolved > 0 %}
+          <span class="px-1.5 py-0.5 rounded bg-red-50 text-red-700 font-semibold text-xs">{{ blocker_unresolved }} vướng mắc</span>
+          {% endif %}
+        </button>
+        {% endif %}
+
+        <button
+          type="button"
+          hx-get="/nodes/{{ node.id }}/detail/?tab=history"
+          hx-target="#detailDialogBody"
+          hx-swap="innerHTML"
+          class="pb-2.5 text-xs font-semibold inline-flex items-center gap-1.5 border-b-2 transition-colors cursor-pointer {% if tab == 'history' or node.level < 4 %}border-blue-700 text-blue-700{% else %}border-transparent text-slate-500 hover:text-slate-800{% endif %}"
+        >
+          <span>Lịch sử</span>
+        </button>
+      </div>
+
+      <!-- ==================== NỘI DUNG TAB TRAO ĐỔI ==================== -->
+      {% if node.level == 4 and tab == 'comments' %}
+      <div class="bg-white border border-slate-200/90 rounded-xl p-4 space-y-3.5 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="font-semibold text-slate-500 uppercase tracking-wide">Trao đổi ({{ comments|length }})</span>
+          {% if blocker_total > 0 %}
+          <span class="text-red-600 font-semibold tabular-nums">
+            {{ blocker_total }} vướng mắc{% if blocker_unresolved > 0 %} · {{ blocker_unresolved }} chưa xử lý{% endif %}
+          </span>
+          {% endif %}
+        </div>
+
+        <!-- Bộ lọc nhanh Tất cả / Vướng mắc -->
+        {% if comments %}
+        <div class="flex items-center gap-1.5">
+          <button type="button" onclick="filterDetailComments('all', this)" data-cf-btn class="px-3 py-1 rounded-full text-xs font-semibold bg-blue-700 text-white cursor-pointer">
+            Tất cả ({{ comments|length }})
+          </button>
+          <button type="button" onclick="filterDetailComments('blocker', this)" data-cf-btn class="px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer">
+            Vướng mắc ({{ blocker_total }})
+          </button>
+        </div>
+
+        <div id="detailCommentsList" class="space-y-3">
+          {% for c in comments %}
+          <div
+            data-comment-item
+            data-is-blocker="{% if c.comment_type == 'blocker' %}1{% else %}0{% endif %}"
+            class="pl-3.5 py-1 border-l-[3px] {% if c.comment_type == 'blocker' %}border-red-600{% elif c.comment_type == 'complete' %}border-emerald-600{% elif c.comment_type == 'reject' %}border-amber-500{% else %}border-blue-600{% endif %} space-y-1"
+          >
+            <div class="font-semibold {% if c.comment_type == 'blocker' %}text-red-700{% elif c.comment_type == 'complete' %}text-emerald-700{% elif c.comment_type == 'reject' %}text-amber-700{% else %}text-blue-700{% endif %}">
+              {{ c.get_comment_type_display }}{% if c.comment_type == 'blocker' %} · {% if c.is_resolved %}Đã xử lý{% else %}Chưa xử lý{% endif %}{% endif %}
+            </div>
+            {% if c.content %}
+            <div class="text-slate-800 whitespace-pre-line leading-relaxed">{{ c.content }}</div>
+            {% endif %}
+            {% if c.attachments.all %}
+            <div class="flex flex-wrap gap-2 pt-0.5">
+              {% for att in c.attachments.all %}
+              <a href="/attachments/{{ att.id }}/download/" class="text-primary font-medium hover:underline">
+                📎 {{ att.original_name }} ({{ att.size_display }})
+              </a>
+              {% endfor %}
+            </div>
+            {% endif %}
+            <div class="text-slate-400 tabular-nums">
+              {% if c.author %}{{ c.author.full_name }}{% else %}Hệ thống{% endif %} · {{ c.created_at|datetime_vn }}
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="text-slate-400 italic py-2">Chưa có trao đổi nào.</div>
+        {% endif %}
+
+        <!-- Khung nhập Ghi chú / Báo vướng mắc -->
+        {% if can_comment %}
+        <form
+          hx-post="/nodes/{{ node.id }}/action/comment/"
+          hx-encoding="multipart/form-data"
+          hx-target="#detailDialogBody"
+          hx-swap="innerHTML"
+          hx-disabled-elt="find button"
+          class="pt-3 border-t border-slate-100 space-y-2.5"
+        >
+          {% csrf_token %}
+          <textarea
+            name="note"
+            rows="2"
+            placeholder="Nhập ghi chú trao đổi hoặc báo vướng mắc (bất biến sau khi gửi)..."
+            class="textarea textarea-bordered textarea-sm w-full text-xs bg-white"
+          ></textarea>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <input
+              type="file"
+              name="files"
+              multiple
+              data-compress-photos="1"
+              accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,.pptx"
+              class="file-input file-input-bordered file-input-xs w-full sm:w-auto sm:min-w-[240px] text-xs bg-white"
+            />
+            <div class="flex items-center gap-1.5">
+              <button type="submit" name="comment_type" value="note" class="btn btn-xs btn-outline">Gửi ghi chú</button>
+              <button type="submit" name="comment_type" value="blocker" class="btn btn-xs btn-error btn-soft">Báo vướng mắc</button>
+            </div>
+          </div>
+        </form>
+        {% endif %}
+      </div>
+
+      <!-- ==================== NỘI DUNG TAB LỊCH SỬ (4 MỐC + TIMELINE NHÓM NGÀY) ==================== -->
+      {% else %}
+      <div class="space-y-3.5 text-xs">
+        <!-- 4 Ô MỐC THỜI GIAN THỰC (2x2) -->
+        <div class="grid grid-cols-2 gap-2.5">
+          <div class="bg-white border border-slate-200/90 rounded-lg px-3.5 py-2.5">
+            <div class="text-slate-500">Ngày giao</div>
+            <div class="font-bold text-slate-900 tabular-nums mt-0.5">{{ milestones.assigned|date_vn }}</div>
+          </div>
+          <div class="bg-white border border-slate-200/90 rounded-lg px-3.5 py-2.5">
+            <div class="text-slate-500">Bắt đầu thực tế</div>
+            <div class="mt-0.5 {% if milestones.started %}font-bold text-slate-900 tabular-nums{% else %}italic text-slate-400{% endif %}">
+              {% if milestones.started %}{{ milestones.started|datetime_vn }}{% else %}Chưa có{% endif %}
+            </div>
+          </div>
+          <div class="bg-white border border-slate-200/90 rounded-lg px-3.5 py-2.5">
+            <div class="text-slate-500">Báo xong</div>
+            <div class="mt-0.5 {% if milestones.submitted %}font-bold text-slate-900 tabular-nums{% else %}italic text-slate-400{% endif %}">
+              {% if milestones.submitted %}{{ milestones.submitted|datetime_vn }}{% else %}Chưa có{% endif %}
+            </div>
+          </div>
+          <div class="bg-white border border-slate-200/90 rounded-lg px-3.5 py-2.5">
+            <div class="text-slate-500">Hoàn thành</div>
+            <div class="mt-0.5 {% if milestones.completed %}font-bold text-emerald-700 tabular-nums{% else %}italic text-slate-400{% endif %}">
+              {% if milestones.completed %}{{ milestones.completed|datetime_vn }}{% else %}Chưa có{% endif %}
+            </div>
+          </div>
+        </div>
+
+        <!-- DÒNG THỜI GIAN NHÓM THEO NGÀY VỚI CHẤM TRÒN RỖNG THEO LOẠI SỰ KIỆN -->
+        <div class="bg-white border border-slate-200/90 rounded-xl p-4 space-y-4">
+          {% if history_groups %}
+            {% for grp in history_groups %}
+            <div class="space-y-2.5">
+              <div class="font-bold text-slate-600 tabular-nums">{{ grp.date_label }}</div>
+              <div class="space-y-3 pl-1">
+                {% for ev in grp.events %}
+                <div class="flex items-start gap-2.5">
+                  <span class="w-3 h-3 rounded-full border-2 mt-0.5 shrink-0 bg-white {% if ev.category == 'blocker' %}border-red-600{% elif ev.category == 'log' %}border-emerald-600{% elif ev.category == 'comment' %}border-blue-600{% elif ev.category == 'status' %}border-amber-600{% else %}border-slate-400{% endif %}"></span>
+                  <div class="min-w-0 space-y-0.5">
+                    <div class="font-bold {% if ev.category == 'blocker' %}text-red-700{% else %}text-slate-900{% endif %}">{{ ev.title }}</div>
+                    {% if ev.body %}
+                    <div class="text-slate-700 whitespace-pre-line">{{ ev.body }}</div>
+                    {% endif %}
+                    <div class="text-slate-400 tabular-nums">{{ ev.actor }} · {{ ev.time_hm }}</div>
+                  </div>
+                </div>
+                {% endfor %}
+              </div>
+            </div>
+            {% endfor %}
+          {% else %}
+            <div class="text-slate-400 italic">Chưa có lịch sử ghi nhận.</div>
+          {% endif %}
+
+          <!-- Chú thích màu sự kiện (tách rạch ròi với tab Trao đổi) & nút xem toàn bộ -->
+          <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+            <div class="flex flex-wrap items-center gap-3">
+              <span class="inline-flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full border-2 border-amber-600 inline-block"></i> Trạng thái</span>
+              <span class="inline-flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full border-2 border-emerald-600 inline-block"></i> Nhật ký / tiến độ</span>
+              <span class="inline-flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full border-2 border-red-600 inline-block"></i> Vướng mắc</span>
+              <span class="inline-flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full border-2 border-slate-400 inline-block"></i> Hệ thống</span>
+            </div>
+            {% if history_total > 0 %}
+            <button
+              type="button"
+              hx-get="/nodes/{{ node.id }}/detail/?tab=history{% if not show_all_history %}&history_all=1{% endif %}"
+              hx-target="#detailDialogBody"
+              hx-swap="innerHTML"
+              class="link link-primary font-semibold"
+            >{% if show_all_history %}Chỉ hiện 7 ngày gần nhất{% else %}Xem toàn bộ ({{ history_total }}){% endif %}</button>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- ==================== CỘT PHẢI (~32% — 2 THẺ TRẮNG RIÊNG BIỆT) ==================== -->
+    <div class="space-y-3.5 text-xs">
+      <!-- THẺ A: TRẠNG THÁI & THAO TÁC INLINE -->
+      <div class="bg-white border border-slate-200/90 rounded-xl p-4 space-y-2.5">
+        <div class="font-semibold text-slate-500 uppercase tracking-wide">Trạng thái</div>
+        <div class="flex flex-wrap items-center gap-2">
+          {% status_badge node.status %}
+        </div>
+        {% if needs_support %}
+        <div class="text-red-600 font-medium">Có vướng mắc chưa xử lý</div>
+        {% endif %}
+
+        {% if not is_archived_branch and node.status != 'done' %}
+          {% if node.level < 4 and can_accept %}
+          <div class="pt-2 border-t border-slate-100 space-y-1.5">
+            <form hx-post="/nodes/{{ node.id }}/action/accept/" hx-target="#detailDialogBody" hx-swap="innerHTML" hx-disabled-elt="find button">
+              {% csrf_token %}
+              <button type="submit" {% if total_children == 0 or undone_children > 0 %}disabled{% endif %} class="btn btn-sm btn-success text-white w-full">
+                Nghiệm thu {{ node.get_level_display }}
+              </button>
+            </form>
+            {% if total_children == 0 %}
+            <div class="text-slate-500">Chưa có mục con trực tiếp đang hoạt động.</div>
+            {% elif undone_children > 0 %}
+            <div class="text-slate-600">Còn {{ undone_children }} mục con trực tiếp chưa hoàn tất.</div>
+            {% endif %}
+          </div>
+          {% elif node.level == 4 %}
+            {% if can_start_submit and node.status != 'pending_review' or can_review_unblock and node.status == 'pending_review' or can_review_unblock and needs_support or inline_action %}
+            <div class="pt-2 border-t border-slate-100 space-y-2">
+              <div class="flex flex-wrap gap-1.5">
+                {% if can_start_submit and node.status == 'not_started' %}
+                <form hx-post="/nodes/{{ node.id }}/action/start/" hx-target="#detailDialogBody" hx-swap="innerHTML" hx-disabled-elt="find button" class="flex-1">
+                  {% csrf_token %}
+                  <button type="submit" class="btn btn-sm btn-primary w-full mobile-touch-btn">Bắt đầu</button>
+                </form>
+                {% endif %}
+
+                {% if can_start_submit and node.status == 'in_progress' %}
+                <button type="button" hx-get="/nodes/{{ node.id }}/detail/?action=submit" hx-target="#detailDialogBody" hx-swap="innerHTML" class="btn btn-sm btn-success text-white flex-1 mobile-touch-btn">
+                  {% if is_self_managed %}Hoàn thành{% else %}Báo xong{% endif %}
+                </button>
+                <button type="button" hx-get="/nodes/{{ node.id }}/detail/?action=block" hx-target="#detailDialogBody" hx-swap="innerHTML" class="btn btn-sm btn-error btn-soft mobile-touch-btn">
+                  Đang vướng
+                </button>
+                {% endif %}
+
+                {% if can_start_submit and node.status == 'blocked' %}
+                <form hx-post="/nodes/{{ node.id }}/action/recall-block/" hx-target="#detailDialogBody" hx-swap="innerHTML" hx-disabled-elt="find button" class="w-full">
+                  {% csrf_token %}
+                  <button type="submit" class="btn btn-sm btn-outline w-full">Thu hồi trạng thái vướng</button>
+                </form>
+                {% endif %}
+
+                {% if can_review_unblock and node.status == 'pending_review' %}
+                <button type="button" hx-get="/nodes/{{ node.id }}/detail/?action=approve" hx-target="#detailDialogBody" hx-swap="innerHTML" class="btn btn-sm btn-success text-white flex-1 mobile-touch-btn">Duyệt</button>
+                <button type="button" hx-get="/nodes/{{ node.id }}/detail/?action=reject" hx-target="#detailDialogBody" hx-swap="innerHTML" class="btn btn-sm btn-warning btn-soft flex-1 mobile-touch-btn">Trả về</button>
+                {% endif %}
+
+                {% if can_review_unblock and needs_support %}
+                <button type="button" hx-get="/nodes/{{ node.id }}/detail/?action=unblock" hx-target="#detailDialogBody" hx-swap="innerHTML" class="btn btn-sm btn-error btn-soft w-full mobile-touch-btn">Gỡ vướng mắc</button>
+                {% endif %}
+              </div>
+
+              {% if inline_action %}
+              <form
+                hx-post="/nodes/{{ node.id }}/action/{{ inline_action }}/"
+                hx-encoding="multipart/form-data"
+                hx-target="#detailDialogBody"
+                hx-swap="innerHTML"
+                hx-disabled-elt="find button[type='submit']"
+                class="p-3 rounded-lg border border-slate-200 bg-slate-50 space-y-2"
+              >
+                {% csrf_token %}
+                <div class="font-bold text-slate-900">
+                  {% if inline_action == 'submit' %}
+                    {% if is_self_managed %}Hoàn thành trực tiếp → Đã xong{% else %}Báo xong &amp; Gửi bàn giao{% endif %}
+                  {% elif inline_action == 'approve' %}Xác nhận Duyệt → Đã xong
+                  {% elif inline_action == 'reject' %}Trả về làm lại (Bắt buộc lý do)
+                  {% elif inline_action == 'unblock' %}Xác nhận Gỡ vướng mắc
+                  {% elif inline_action == 'block' %}Chuyển trạng thái Đang vướng
+                  {% endif %}
+                </div>
+                <textarea
+                  name="note"
+                  rows="2"
+                  {% if inline_action == 'reject' or inline_action == 'block' %}required{% endif %}
+                  placeholder="{% if inline_action == 'reject' %}Nhập rõ lý do cần chỉnh sửa...{% elif inline_action == 'block' %}Mô tả trở ngại...{% else %}Ghi chú kết quả / hướng xử lý...{% endif %}"
+                  class="textarea textarea-bordered textarea-xs w-full bg-white text-xs"
+                ></textarea>
+                <input
+                  type="file"
+                  name="files"
+                  multiple
+                  data-compress-photos="1"
+                  accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,.pptx"
+                  class="file-input file-input-bordered file-input-xs w-full text-xs bg-white"
+                />
+                <div class="flex items-center gap-1.5">
+                  <button type="submit" class="btn btn-xs btn-primary flex-1">Xác nhận</button>
+                  <button type="button" hx-get="/nodes/{{ node.id }}/detail/" hx-target="#detailDialogBody" hx-swap="innerHTML" class="btn btn-xs btn-ghost">Hủy</button>
+                </div>
+              </form>
+              {% endif %}
+            </div>
+            {% endif %}
+          {% endif %}
+        {% elif node.status == 'done' %}
+        <div class="text-emerald-700 font-medium">Đã hoàn tất vĩnh viễn.</div>
+        {% endif %}
+      </div>
+
+      <!-- THẺ B: THÔNG TIN (BỐ CỤC NHÃN TRÊN – GIÁ TRỊ DƯỚI CỰC THOÁNG) -->
+      <div class="bg-white border border-slate-200/90 rounded-xl p-4 space-y-3">
+        <div class="font-semibold text-slate-500 uppercase tracking-wide">Thông tin</div>
+
+        <div>
+          <div class="text-slate-500">{% if node.level == 4 %}Người làm{% else %}Người phụ trách{% endif %}</div>
+          <div class="font-bold text-slate-900 mt-0.5">
+            {{ node.owner.full_name }}{% if node.department %} <span class="font-normal text-slate-500">· {{ node.department.code }}</span>{% endif %}
+            {% if not node.owner.is_active %}<span class="badge badge-xs badge-ghost ml-1">Ngưng hoạt động</span>{% endif %}
+          </div>
+        </div>
+
+        {% if node.level == 4 and node.assigned_by %}
+        <div>
+          <div class="text-slate-500">Giao bởi</div>
+          <div class="text-slate-800 mt-0.5 tabular-nums">
+            {{ node.assigned_by.full_name }} <span class="text-slate-400">· {{ node.created_at|datetime_vn }}</span>
+          </div>
+        </div>
+        {% endif %}
+
+        {% if node.level == 4 %}
+        <div>
+          <div class="text-slate-500 mb-1">Mức ưu tiên</div>
+          {% priority_badge node.priority %}
+        </div>
+        {% endif %}
+
+        <div class="grid grid-cols-2 gap-3 pt-0.5">
+          <div>
+            <div class="text-slate-500">Bắt đầu</div>
+            <div class="font-semibold text-slate-900 tabular-nums mt-0.5">{{ node.start_date|date_vn }}</div>
+          </div>
+          <div>
+            <div class="text-slate-500">Hạn chót</div>
+            <div class="font-semibold tabular-nums mt-0.5 {% if is_overdue %}text-red-700{% else %}text-slate-900{% endif %}">{{ node.due_date|date_vn }}</div>
+          </div>
+        </div>
+
+        {% if is_overdue %}
+        <div>
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded bg-red-50 text-red-700 font-semibold text-xs">
+            Quá hạn {{ late_days }} ngày
+          </span>
+        </div>
+        {% elif days_left != None and node.status != 'done' %}
+        <div class="text-slate-500">
+          {% if days_left == 0 %}Đến hạn hôm nay{% else %}Còn {{ days_left }} ngày{% endif %}
+        </div>
+        {% endif %}
+
+        <div class="space-y-1.5 pt-1">
+          <div class="text-slate-500">Tiến độ</div>
+          <div class="flex items-center gap-2.5">
+            <progress class="progress progress-primary flex-1 h-2" value="{{ node.progress }}" max="100"></progress>
+            <strong class="text-blue-700 tabular-nums">{{ node.progress }}%</strong>
+          </div>
+        </div>
+
+        {% if can_archive or can_delete %}
+        <div class="pt-3 border-t border-slate-100 flex flex-wrap gap-1.5">
+          {% if can_archive %}
+            {% if node.is_archived %}
+            <form hx-post="/nodes/{{ node.id }}/action/restore/" hx-target="#detailDialogBody" hx-swap="innerHTML" class="flex-1">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-xs btn-outline w-full">Khôi phục</button>
+            </form>
+            {% else %}
+            <form hx-post="/nodes/{{ node.id }}/action/archive/" hx-target="#detailDialogBody" hx-swap="innerHTML" hx-confirm="Chuyển {{ node.code }} và nhánh con vào Lưu trữ?" class="flex-1">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-xs btn-outline w-full text-amber-700">Lưu trữ</button>
+            </form>
+            {% endif %}
+          {% endif %}
+          {% if can_delete %}
+          <form hx-post="/nodes/{{ node.id }}/action/delete/" hx-swap="none" hx-confirm="Xóa vĩnh viễn {{ node.code }}? Lịch sử sẽ được sao chụp trước khi xóa.">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-xs btn-ghost text-error">Xóa (Admin)</button>
+          </form>
+          {% endif %}
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- FOOTER CHÂN HỘP THOẠI: Nút Đóng lại bên trái · Chỉnh sửa hoặc Chế độ chỉ đọc bên phải -->
+  <div class="px-5 py-3 bg-white border-t border-slate-200 flex items-center justify-between gap-3 shrink-0">
+    <button type="button" onclick="closeDetailModal()" class="btn btn-sm btn-ghost text-slate-700 text-xs">Đóng lại</button>
+    <div class="flex items-center gap-2">
+      {% if can_edit and not edit_mode %}
+      <button
+        type="button"
+        hx-get="/nodes/{{ node.id }}/detail/?edit=1"
+        hx-target="#detailDialogBody"
+        hx-swap="innerHTML"
+        class="btn btn-sm btn-outline text-xs"
+      >Chỉnh sửa thông tin</button>
+      {% elif not can_edit %}
+      <span class="text-xs italic text-slate-400">Chế độ chỉ đọc</span>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<script>
+function filterDetailComments(mode, btn) {
+  document.querySelectorAll("[data-cf-btn]").forEach((b) => {
+    b.className = "px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer";
+  });
+  btn.className = "px-3 py-1 rounded-full text-xs font-semibold bg-blue-700 text-white cursor-pointer";
+  document.querySelectorAll("[data-comment-item]").forEach((item) => {
+    const show = mode === "all" || item.dataset.isBlocker === "1";
+    item.classList.toggle("hidden", !show);
+  });
+}
+</script>

@@ -1,0 +1,208 @@
+{% load tag_ui %}
+<div class="flex flex-col max-h-[90vh]">
+  <div class="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-2 shrink-0">
+    <h2 class="text-sm font-bold text-slate-900">
+      {% if mode == 'assign' %}Giao đầu việc mới (Tầng 4){% else %}Thêm công việc mới{% endif %}
+    </h2>
+    <button type="button" onclick="closeCreateModal()" class="btn btn-ghost btn-xs text-slate-500">✕</button>
+  </div>
+
+  <form
+    id="createNodeForm"
+    hx-post="/nodes/create/"
+    hx-encoding="multipart/form-data"
+    hx-swap="none"
+    hx-disabled-elt="find button[type='submit']"
+    class="p-4 space-y-3.5 overflow-y-auto flex-1 text-xs"
+  >
+    {% csrf_token %}
+
+    <!-- Tầng công việc & Mục cha -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div>
+        <label class="font-semibold text-slate-700 block mb-1">Tầng công việc</label>
+        {% if mode == 'assign' %}
+        <input type="hidden" name="level" value="4" />
+        <input type="text" value="Đầu việc (Tầng 4)" disabled class="input input-bordered input-sm w-full bg-slate-100 text-xs" />
+        {% else %}
+        <select
+          name="level"
+          class="select select-bordered select-sm w-full text-xs bg-white"
+          hx-get="/nodes/create-form/?mode={{ mode }}"
+          hx-target="#createDialogBody"
+          hx-swap="innerHTML"
+          hx-include="#createNodeForm [name='level']"
+        >
+          {% for val, lbl in level_choices %}
+          <option value="{{ val }}" {% if selected_level == val %}selected{% endif %}>Tầng {{ val }} — {{ lbl }}</option>
+          {% endfor %}
+        </select>
+        {% endif %}
+      </div>
+
+      {% if selected_level > 1 %}
+      <div>
+        <label class="font-semibold text-slate-700 block mb-1">Mục cha trực tiếp <span class="text-error">*</span></label>
+        {% if parents %}
+        <select
+          name="parent_id"
+          required
+          class="select select-bordered select-sm w-full text-xs bg-white"
+          hx-get="/nodes/create-form/?mode={{ mode }}"
+          hx-target="#createDialogBody"
+          hx-swap="innerHTML"
+          hx-include="#createNodeForm [name='level'], #createNodeForm [name='parent_id']"
+        >
+          {% for p in parents %}
+          <option value="{{ p.id }}" {% if selected_parent and selected_parent.id == p.id %}selected{% endif %}>
+            {{ p.code }} · {{ p.title }}
+          </option>
+          {% endfor %}
+        </select>
+        {% else %}
+        <div class="p-2 rounded border border-amber-200 bg-amber-50 text-amber-800">
+          Chưa có mục cha đang hoạt động phù hợp trong phạm vi quyền của bạn.
+        </div>
+        {% endif %}
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- Mã hiển thị (tự gợi ý + cho sửa tay) & Tiêu đề -->
+    <div class="grid grid-cols-1 sm:grid-cols-[140px_1fr] gap-3">
+      <div>
+        <label class="font-semibold text-slate-700 block mb-1">Mã hiển thị</label>
+        <input type="text" name="code" value="{{ suggested_code }}" required class="input input-bordered input-sm w-full font-mono text-xs bg-white" />
+      </div>
+      <div>
+        <label class="font-semibold text-slate-700 block mb-1">Tiêu đề <span class="text-error">*</span></label>
+        <input type="text" name="title" required autofocus placeholder="Nhập tên rõ ràng, dễ nhận diện..." class="input input-bordered input-sm w-full text-xs bg-white" />
+      </div>
+    </div>
+
+    <!-- Người phụ trách & Phòng ban / Mức ưu tiên -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div>
+        <label class="font-semibold text-slate-700 block mb-1">
+          {% if selected_level == 4 %}Người thực hiện{% else %}Người phụ trách{% endif %} <span class="text-error">*</span>
+        </label>
+        {% if selected_level == 2 %}
+        <input type="text" value="{% if selected_parent %}{{ selected_parent.owner.full_name }} (theo Điều hành Dự án){% else %}—{% endif %}" disabled class="input input-bordered input-sm w-full bg-slate-100 text-xs" />
+        {% else %}
+        <select
+          name="owner_id"
+          required
+          class="select select-bordered select-sm w-full text-xs bg-white"
+          {% if selected_level == 3 %}
+          hx-get="/nodes/create-form/?mode={{ mode }}"
+          hx-target="#createDialogBody"
+          hx-swap="innerHTML"
+          hx-include="#createNodeForm [name='level'], #createNodeForm [name='parent_id'], #createNodeForm [name='owner_id']"
+          {% endif %}
+        >
+          {% for o in owners %}
+          <option value="{{ o.id }}" {% if selected_owner_id == o.id|stringformat:'s' %}selected{% endif %}>
+            {{ o.full_name }} ({{ o.role_display_label }})
+          </option>
+          {% endfor %}
+        </select>
+        {% endif %}
+      </div>
+
+      {% if selected_level == 3 %}
+      <div>
+        <label class="font-semibold text-slate-700 block mb-1">Phòng ban phụ trách <span class="text-error">*</span></label>
+        <select name="department_id" required class="select select-bordered select-sm w-full text-xs bg-white">
+          {% for d in depts %}
+          <option value="{{ d.id }}">{{ d.code }} — {{ d.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      {% elif selected_level == 4 %}
+      <div>
+        <label class="font-semibold text-slate-700 block mb-1">Mức độ ưu tiên</label>
+        <select name="priority" class="select select-bordered select-sm w-full text-xs bg-white">
+          {% for val, lbl in priorities %}
+          <option value="{{ val }}" {% if val == 'normal' %}selected{% endif %}>{{ lbl }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- Khung thời hạn (tự gợi ý lồng trong ngày cha) -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div>
+        <label class="font-semibold text-slate-700 block mb-1">Ngày bắt đầu</label>
+        <input
+          type="date"
+          name="start_date"
+          value="{{ suggested_start }}"
+          {% if selected_parent and selected_parent.start_date %}min="{{ selected_parent.start_date|date:'Y-m-d' }}"{% endif %}
+          {% if selected_parent and selected_parent.due_date %}max="{{ selected_parent.due_date|date:'Y-m-d' }}"{% endif %}
+          class="input input-bordered input-sm w-full text-xs bg-white tabular-nums"
+        />
+      </div>
+      <div>
+        <label class="font-semibold text-slate-700 block mb-1">Hạn chót</label>
+        <input
+          type="date"
+          name="due_date"
+          value="{{ suggested_due }}"
+          {% if selected_parent and selected_parent.start_date %}min="{{ selected_parent.start_date|date:'Y-m-d' }}"{% endif %}
+          {% if selected_parent and selected_parent.due_date %}max="{{ selected_parent.due_date|date:'Y-m-d' }}"{% endif %}
+          class="input input-bordered input-sm w-full text-xs bg-white tabular-nums"
+        />
+      </div>
+    </div>
+    {% if selected_parent and selected_parent.start_date or selected_parent and selected_parent.due_date %}
+    <div class="text-xs text-slate-500 -mt-1 tabular-nums">
+      Khung thời gian mục cha {{ selected_parent.code }}: {{ selected_parent.start_date|date_vn }} → {{ selected_parent.due_date|date_vn }}
+    </div>
+    {% endif %}
+
+    <!-- Mô tả / Chỉ thị -->
+    <div>
+      <label class="font-semibold text-slate-700 block mb-1">Mô tả / Chỉ thị công việc</label>
+      <textarea name="description" rows="3" placeholder="Yêu cầu cụ thể, tiêu chuẩn bàn giao..." class="textarea textarea-bordered textarea-sm w-full text-xs bg-white"></textarea>
+    </div>
+
+    {% if selected_level == 2 %}
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div>
+        <label class="font-semibold text-slate-700 block mb-1">Ghi chú điều hành</label>
+        <input type="text" name="exec_note" class="input input-bordered input-sm w-full text-xs bg-white" />
+      </div>
+      <div>
+        <label class="font-semibold text-slate-700 block mb-1">Cảnh báo điểm nghẽn</label>
+        <input type="text" name="bottleneck_alert" class="input input-bordered input-sm w-full text-xs bg-white" />
+      </div>
+    </div>
+    {% endif %}
+
+    <!-- Đính kèm tệp ngay khi tạo (hỗ trợ nhiều tệp <= 25MB, tự nén ảnh công trường > 2MB) -->
+    <div>
+      <label class="font-semibold text-slate-700 block mb-1">Tài liệu giao việc đính kèm (tối đa 25 MB/tệp)</label>
+      <input
+        type="file"
+        name="files"
+        multiple
+        data-compress-photos="1"
+        accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,.pptx"
+        class="file-input file-input-bordered file-input-sm w-full text-xs bg-white"
+      />
+    </div>
+
+    <div class="pt-3 border-t border-slate-200 flex items-center justify-end gap-2">
+      <button type="button" onclick="closeCreateModal()" class="btn btn-sm btn-ghost">Hủy</button>
+      <button
+        type="submit"
+        {% if selected_level > 1 and not parents %}disabled{% endif %}
+        class="btn btn-sm btn-primary mobile-touch-btn"
+      >
+        <span class="loading loading-spinner loading-xs htmx-indicator-inline"></span>
+        <span>{% if mode == 'assign' %}Giao việc{% else %}Tạo công việc{% endif %}</span>
+      </button>
+    </div>
+  </form>
+</div>

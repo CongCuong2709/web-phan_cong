@@ -1,0 +1,73 @@
+{% load tag_ui %}
+<div class="w-[340px] sm:w-[390px] max-w-[calc(100vw-1.5rem)] bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden text-xs">
+  <!-- Header hộp thông báo -->
+  <div class="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
+    <div class="flex items-center gap-1.5">
+      <strong class="text-slate-900 text-xs">Thông báo</strong>
+      {% if unread_count > 0 %}
+      <span class="badge badge-xs badge-error text-white font-bold tabular-nums">{{ unread_count }}</span>
+      {% endif %}
+    </div>
+    <div class="flex items-center gap-1">
+      <button
+        type="button"
+        hx-get="/notifications/list/"
+        hx-target="#notifDropdownBody"
+        hx-swap="innerHTML"
+        class="px-2 py-0.5 rounded text-xs font-semibold cursor-pointer {% if not only_unread %}bg-blue-700 text-white{% else %}text-slate-600 hover:bg-slate-200{% endif %}"
+      >Tất cả</button>
+      <button
+        type="button"
+        hx-get="/notifications/list/?unread=1"
+        hx-target="#notifDropdownBody"
+        hx-swap="innerHTML"
+        class="px-2 py-0.5 rounded text-xs font-semibold cursor-pointer {% if only_unread %}bg-blue-700 text-white{% else %}text-slate-600 hover:bg-slate-200{% endif %}"
+      >Chưa đọc</button>
+    </div>
+  </div>
+
+  <!-- Danh sách thông báo -->
+  <div class="max-h-[380px] overflow-y-auto divide-y divide-slate-100">
+    {% for n in items %}
+    <a
+      href="/notifications/{{ n.id }}/open/"
+      class="block px-3.5 py-2.5 hover:bg-slate-50 transition-colors no-underline {% if not n.is_read %}bg-blue-50/45{% endif %}"
+    >
+      <div class="flex items-start gap-2.5">
+        <span class="w-2.5 h-2.5 rounded-full mt-1 shrink-0 {% if n.kind == 'blocker' %}bg-red-600{% elif n.kind == 'submitted' or n.kind == 'rejected' %}bg-amber-500{% elif n.kind == 'approved' or n.kind == 'unblocked' %}bg-emerald-600{% else %}bg-blue-600{% endif %}"></span>
+        <div class="min-w-0 flex-1 space-y-0.5">
+          <div class="text-slate-900 leading-snug {% if not n.is_read %}font-semibold{% else %}font-normal{% endif %}">
+            {{ n.title }}
+          </div>
+          {% if n.excerpt %}
+          <div class="text-slate-600 line-clamp-2">“{{ n.excerpt }}”</div>
+          {% endif %}
+          <div class="text-slate-400 tabular-nums">{{ n.created_at|datetime_vn }}</div>
+        </div>
+        {% if not n.is_read %}
+        <span class="w-2 h-2 rounded-full bg-blue-600 mt-1.5 shrink-0" title="Chưa đọc"></span>
+        {% endif %}
+      </div>
+    </a>
+    {% empty %}
+    <div class="px-4 py-8 text-center text-slate-400">
+      {% if only_unread %}Bạn không có thông báo nào chưa đọc.{% else %}Chưa có thông báo nào.{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+
+  <!-- Footer đánh dấu đã đọc tất cả -->
+  {% if unread_count > 0 %}
+  <div class="px-3.5 py-2 bg-slate-50 border-t border-slate-200 flex justify-end">
+    <form
+      hx-post="/notifications/read-all/"
+      hx-target="#notifDropdownBody"
+      hx-swap="innerHTML"
+    >
+      {% csrf_token %}
+      {% if only_unread %}<input type="hidden" name="unread" value="1" />{% endif %}
+      <button type="submit" class="link link-primary text-xs font-semibold">Đánh dấu tất cả đã đọc</button>
+    </form>
+  </div>
+  {% endif %}
+</div>

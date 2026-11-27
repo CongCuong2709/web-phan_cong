@@ -1,0 +1,203 @@
+{% load tag_ui %}
+<div class="space-y-4">
+  <!-- Đầu trang + số liệu thực + nút Giao việc -->
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <div>
+      <h1 class="text-base font-bold text-slate-900">Giao việc nhóm</h1>
+      <div class="text-xs text-slate-600 tabular-nums">
+        {{ open_count }} việc đang mở ·
+        <span class="{% if overdue_count > 0 %}text-error font-semibold{% endif %}">{{ overdue_count }} quá hạn</span> ·
+        {{ pending_count }} chờ duyệt ·
+        <span class="{% if support_count > 0 %}text-error font-semibold{% endif %}">{{ support_count }} có vướng mắc</span>
+      </div>
+    </div>
+    <button type="button" onclick="openCreateModal('assign')" class="btn btn-primary btn-sm mobile-touch-btn">+ Giao việc</button>
+  </div>
+
+  <!-- Hộp "Cần bạn xử lý" (thu gọn 1 dòng mỏng khi trống — A.4) -->
+  {% if not inbox_items %}
+  <div class="px-3.5 py-2.5 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-medium">
+    Không có việc nào cần bạn duyệt, gỡ vướng hay xử lý quá hạn.
+  </div>
+  {% else %}
+  <section class="bg-white border border-slate-200 rounded-lg overflow-hidden">
+    <div class="px-3.5 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2 text-xs">
+      <strong class="text-slate-900">Cần bạn xử lý ({{ inbox_items|length }})</strong>
+      <span class="text-slate-500">Vướng mắc → Chờ duyệt → Quá hạn</span>
+    </div>
+    <div class="divide-y divide-slate-100">
+      {% for item in inbox_items %}
+      <div class="p-3 flex flex-wrap items-center justify-between gap-2.5">
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-1.5">
+            {% if item.kind == 'blocker' %}
+            <span class="badge badge-sm badge-error badge-soft font-semibold">Vướng mắc{% if item.unresolved_count > 1 %} ({{ item.unresolved_count }}){% endif %}</span>
+            {% elif item.kind == 'review' %}
+            <span class="badge badge-sm badge-warning badge-soft font-semibold">Chờ duyệt</span>
+            {% else %}
+            <span class="badge badge-sm badge-error badge-soft font-semibold">Quá hạn {{ item.late_days }} ngày</span>
+            {% endif %}
+
+            <button
+              type="button"
+              onclick="openDetailModal('{{ item.task.id }}', 'comments')"
+              class="text-xs font-bold text-slate-900 hover:underline text-left cursor-pointer"
+            >
+              {{ item.task.code }} · {{ item.task.title }}
+            </button>
+            <span class="text-xs text-slate-500">
+              {{ item.task.owner.full_name }}
+              {% if not item.task.owner.is_active %}<span class="badge badge-xs badge-ghost">Ngưng hoạt động</span>{% endif %}
+              · Hạn {{ item.task.due_date|short_date_vn }} · {{ item.task.progress }}%
+            </span>
+          </div>
+          {% if item.kind == 'blocker' and item.task.blocker_note %}
+          <div class="text-xs text-error mt-1">“{{ item.task.blocker_note }}”</div>
+          {% endif %}
+        </div>
+
+        <div class="flex items-center gap-1.5 shrink-0">
+          {% if item.kind == 'blocker' %}
+          <button type="button" onclick="openDetailModal('{{ item.task.id }}', 'comments', 'unblock')" class="btn btn-sm btn-error btn-soft text-xs">Gỡ vướng</button>
+          {% elif item.kind == 'review' %}
+          <button type="button" onclick="openDetailModal('{{ item.task.id }}', 'comments', 'reject')" class="btn btn-sm btn-warning btn-soft text-xs">Trả về</button>
+          <button type="button" onclick="openDetailModal('{{ item.task.id }}', 'comments', 'approve')" class="btn btn-sm btn-success text-xs text-white">Duyệt</button>
+          {% else %}
+          <button type="button" onclick="openDetailModal('{{ item.task.id }}', 'comments')" class="btn btn-sm btn-outline text-xs">Điều chỉnh</button>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  <!-- Bảng toàn bộ công việc nhóm (Bộ lọc rút gọn A.4: 3 nút nhanh + dropdown gom) -->
+  <section class="bg-white border border-slate-200 rounded-lg overflow-hidden">
+    <form
+      method="get"
+      action="/team/"
+      hx-get="/team/?partial=1"
+      hx-target="#pageRefreshHost"
+      hx-push-url="true"
+      hx-trigger="change, submit"
+      class="p-2.5 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2"
+    >
+      <input type="hidden" name="quick" value="{{ quick_tab }}" />
+      <input type="hidden" name="sort" value="{{ sort_by }}" />
+
+      <div class="join border border-slate-300 rounded-md bg-white shrink-0">
+        <a href="/team/?quick=open&sort={{ sort_by }}" class="btn btn-sm join-item text-xs {% if quick_tab == 'open' %}btn-primary{% else %}btn-ghost{% endif %}">Đang mở</a>
+        <a href="/team/?quick=all&sort={{ sort_by }}" class="btn btn-sm join-item text-xs {% if quick_tab == 'all' %}btn-primary{% else %}btn-ghost{% endif %}">Tất cả</a>
+        <a href="/team/?quick=done&sort={{ sort_by }}" class="btn btn-sm join-item text-xs {% if quick_tab == 'done' %}btn-primary{% else %}btn-ghost{% endif %}">Đã xong</a>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5 flex-1 md:flex-initial justify-end">
+        <select name="status" class="select select-bordered select-sm !w-auto min-w-[130px] text-xs bg-white">
+          <option value="">Mọi trạng thái</option>
+          {% for val, lbl in statuses %}
+          <option value="{{ val }}" {% if detail_status == val %}selected{% endif %}>{{ lbl }}</option>
+          {% endfor %}
+        </select>
+
+        <select name="member" class="select select-bordered select-sm !w-auto min-w-[145px] max-w-[200px] text-xs bg-white">
+          <option value="">Mọi thành viên</option>
+          {% for m in members %}
+          <option value="{{ m.id }}" {% if member_id == m.id|stringformat:'s' %}selected{% endif %}>
+            {{ m.name }} ({{ m.open }} mở{% if m.overdue %}, {{ m.overdue }} trễ{% endif %})
+          </option>
+          {% endfor %}
+        </select>
+
+        <select name="priority" class="select select-bordered select-sm !w-auto min-w-[115px] text-xs bg-white">
+          <option value="">Mọi ưu tiên</option>
+          {% for val, lbl in priorities %}
+          <option value="{{ val }}" {% if priority_filter == val %}selected{% endif %}>{{ lbl }}</option>
+          {% endfor %}
+        </select>
+
+        <input
+          type="search"
+          name="q"
+          value="{{ search_q }}"
+          placeholder="Tìm mã, việc, hạng mục..."
+          class="input input-bordered input-sm text-xs bg-white w-full sm:w-44"
+        />
+      </div>
+    </form>
+
+    {% if task_rows %}
+    <!-- Máy tính: Bảng có sắp xếp cột -->
+    <div class="hidden md:block overflow-x-auto">
+      <table class="table table-sm w-full text-xs">
+        <thead class="bg-slate-50 text-slate-600">
+          <tr>
+            <th>Đầu việc &amp; Hạng mục</th>
+            <th>
+              <a href="/team/?quick={{ quick_tab }}&status={{ detail_status }}&member={{ member_id }}&priority={{ priority_filter }}&q={{ search_q|urlencode }}&sort=owner" class="hover:underline {% if sort_by == 'owner' %}text-primary font-bold{% endif %}">Người làm</a>
+            </th>
+            <th>
+              <a href="/team/?quick={{ quick_tab }}&status={{ detail_status }}&member={{ member_id }}&priority={{ priority_filter }}&q={{ search_q|urlencode }}&sort=due" class="hover:underline {% if sort_by == 'due' %}text-primary font-bold{% endif %}">Hạn chót</a>
+            </th>
+            <th>
+              <a href="/team/?quick={{ quick_tab }}&status={{ detail_status }}&member={{ member_id }}&priority={{ priority_filter }}&q={{ search_q|urlencode }}&sort=progress" class="hover:underline {% if sort_by == 'progress' %}text-primary font-bold{% endif %}">Tiến độ</a>
+            </th>
+            <th>
+              <a href="/team/?quick={{ quick_tab }}&status={{ detail_status }}&member={{ member_id }}&priority={{ priority_filter }}&q={{ search_q|urlencode }}&sort=status" class="hover:underline {% if sort_by == 'status' %}text-primary font-bold{% endif %}">Trạng thái</a>
+            </th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for row in task_rows %}
+          <tr onclick="openDetailModal('{{ row.task.id }}')" class="hover:bg-slate-50 cursor-pointer">
+            <td>
+              <div class="flex items-center gap-1.5 font-semibold text-slate-900">
+                <span class="font-mono text-slate-500 font-normal">{{ row.task.code }}</span>
+                <span>{{ row.task.title }}</span>
+                {% priority_badge row.task.priority compact=True %}
+              </div>
+              <div class="text-slate-500 mt-0.5">{{ row.task.parent.code }} · {{ row.task.parent.title }}</div>
+              {% if row.task.blocker_note %}
+              <div class="text-error mt-0.5">Vướng mắc: {{ row.task.blocker_note }}</div>
+              {% endif %}
+            </td>
+            <td class="whitespace-nowrap">
+              {{ row.task.owner.full_name }}
+              {% if not row.task.owner.is_active %}<span class="badge badge-xs badge-ghost ml-1">Ngưng hoạt động</span>{% endif %}
+            </td>
+            <td class="tabular-nums whitespace-nowrap {% if row.is_overdue %}text-error font-bold{% endif %}">
+              {{ row.task.due_date|date_vn }}
+            </td>
+            <td class="tabular-nums font-semibold">{{ row.task.progress }}%</td>
+            <td>{% status_badge row.task.status %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Điện thoại: Dạng thẻ dễ chạm (Mobile Card View) -->
+    <div class="md:hidden divide-y divide-slate-100">
+      {% for row in task_rows %}
+      <div onclick="openDetailModal('{{ row.task.id }}')" class="p-3.5 space-y-1.5 cursor-pointer active:bg-slate-50">
+        <div class="flex items-start justify-between gap-2">
+          <div class="text-xs font-bold text-slate-900 leading-snug">
+            <span class="font-mono font-normal text-slate-500">{{ row.task.code }}</span> · {{ row.task.title }}
+          </div>
+          {% status_badge row.task.status %}
+        </div>
+        {% if row.task.blocker_note %}
+        <div class="text-xs text-error">Vướng mắc: {{ row.task.blocker_note }}</div>
+        {% endif %}
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 tabular-nums">
+          <span>{{ row.task.owner.full_name }}{% if not row.task.owner.is_active %} (Ngưng hoạt động){% endif %}</span>
+          <span class="{% if row.is_overdue %}text-error font-bold{% endif %}">Hạn {{ row.task.due_date|short_date_vn }} · {{ row.task.progress }}%</span>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="p-8 text-center text-xs text-slate-500">Không có đầu việc nào khớp bộ lọc hiện tại.</div>
+    {% endif %}
+  </section>
+</div>

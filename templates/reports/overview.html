@@ -1,0 +1,197 @@
+{% extends "base.html" %}
+{% load tag_ui %}
+{% block title %}Báo cáo tổng quan — TAG{% endblock %}
+
+{% block content %}
+<div class="space-y-4">
+  {% include "reports/_subnav.html" %}
+
+  <!-- Dải tóm tắt 1 dòng mảnh (thay 4 thẻ KPI to — Rút gọn A.6) -->
+  <div class="bg-white border border-slate-200 rounded-lg px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs tabular-nums">
+    <div class="flex flex-wrap items-center gap-x-5 gap-y-1">
+      <span>Dự án (T1): <strong>{{ t1_count }}</strong> (TB <strong>{{ t1_avg }}%</strong>)</span>
+      <span>Giai đoạn hoạt động (T2): <strong>{{ t2_count }}</strong></span>
+      <span>Hạng mục đúng hạn (T3): <strong class="text-emerald-700">{{ t3_on_time }}/{{ t3_total }}</strong></span>
+      <span>Đang có vướng mắc: <strong class="{% if support_total > 0 %}text-error{% endif %}">{{ support_total }}</strong></span>
+    </div>
+    <span class="text-slate-500">Ngày {{ today_vn|date_vn }}</span>
+  </div>
+
+  <!-- Danh sách "Cần chú ý" nổi ngay đầu màn hình (Đặc tả 7.5A) -->
+  <section class="bg-white border border-slate-200 rounded-lg overflow-hidden">
+    <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2 text-xs">
+      <strong class="text-slate-900">Cần chú ý ({{ attention_total }})</strong>
+      <span class="text-slate-500">Vướng mắc &gt; Quá hạn &gt; Chậm kế hoạch ≥ 10 điểm %</span>
+    </div>
+    {% if attention_items %}
+    <div class="divide-y divide-slate-100 text-xs">
+      {% for item in attention_items %}
+      <div onclick="openDetailModal('{{ item.node.id }}')" class="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 hover:bg-slate-50 cursor-pointer">
+        <div class="flex flex-wrap items-center gap-2 min-w-0">
+          <span class="badge badge-sm {{ item.badge_cls }} font-semibold">{{ item.reason }}</span>
+          <span class="font-mono text-slate-500">{{ item.node.code }}</span>
+          <strong class="text-slate-900">{{ item.node.title }}</strong>
+        </div>
+        <div class="text-slate-500 tabular-nums shrink-0">
+          {% if item.node.department %}{{ item.node.department.code }} · {% endif %}{{ item.node.owner.full_name }} · {{ item.detail }}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% if attention_total > 10 and not show_all_attention %}
+    <div class="px-4 py-2 border-t border-slate-100 text-center">
+      <a href="/reports/overview/?all_attention=1" class="link link-primary text-xs font-semibold">Xem toàn bộ {{ attention_total }} mục cần chú ý</a>
+    </div>
+    {% endif %}
+    {% else %}
+    <div class="p-4 text-xs text-slate-500">Hiện không có mục nào đang vướng mắc, quá hạn hoặc chậm kế hoạch ≥ 10 điểm %.</div>
+    {% endif %}
+  </section>
+
+  <!-- Tiến độ Dự án & Giai đoạn kèm vạch mốc tiến độ kế hoạch (%) -->
+  <section class="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+    <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+      <strong class="text-slate-900">Tiến độ Dự án &amp; Giai đoạn</strong>
+      <span class="text-slate-500">Vạch đứng đậm = mốc tiến độ kế hoạch hôm nay</span>
+    </div>
+    {% if project_progress_rows %}
+    <div class="space-y-3.5">
+      {% for pr in project_progress_rows %}
+      <div class="space-y-2">
+        <div onclick="openDetailModal('{{ pr.node.id }}')" class="cursor-pointer space-y-1">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
+            <span class="font-bold text-slate-900">{{ pr.node.code }} · {{ pr.node.title }}</span>
+            <span>
+              Thực tế <strong>{{ pr.node.progress }}%</strong>
+              {% if pr.planned != None %} / Kế hoạch {{ pr.planned }}%{% endif %}
+              {% if pr.is_lagging %}<span class="badge badge-xs badge-warning badge-soft ml-1 font-semibold">Chậm {{ pr.lag }}%</span>{% endif %}
+            </span>
+          </div>
+          <div class="relative h-2.5 rounded-full bg-slate-100 border border-slate-200">
+            <div style="width: {{ pr.node.progress }}%" class="h-full rounded-full {% if pr.is_lagging %}bg-amber-500{% else %}bg-primary{% endif %}"></div>
+            {% if pr.planned != None %}
+            <div style="left: {{ pr.planned }}%" title="Tiến độ kế hoạch {{ pr.planned }}%" class="absolute -top-1 -bottom-1 w-0.5 bg-slate-900"></div>
+            {% endif %}
+          </div>
+        </div>
+
+        {% for ph in pr.phases %}
+        <div onclick="openDetailModal('{{ ph.node.id }}')" class="pl-4 cursor-pointer space-y-1">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
+            <span class="text-slate-700">↳ {{ ph.node.code }} · {{ ph.node.title }}</span>
+            <span>
+              <strong>{{ ph.node.progress }}%</strong>
+              {% if ph.planned != None %} / KH {{ ph.planned }}%{% endif %}
+              {% if ph.is_lagging %}<span class="badge badge-xs badge-warning badge-soft ml-1">Chậm {{ ph.lag }}%</span>{% endif %}
+            </span>
+          </div>
+          <div class="relative h-2 rounded-full bg-slate-100 border border-slate-200">
+            <div style="width: {{ ph.node.progress }}%" class="h-full rounded-full {% if ph.is_lagging %}bg-amber-500{% else %}bg-sky-600{% endif %}"></div>
+            {% if ph.planned != None %}
+            <div style="left: {{ ph.planned }}%" title="Tiến độ kế hoạch {{ ph.planned }}%" class="absolute -top-0.5 -bottom-0.5 w-0.5 bg-slate-800"></div>
+            {% endif %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="text-xs text-slate-500">Chưa có dự án đang hoạt động.</div>
+    {% endif %}
+  </section>
+
+  <!-- Tổng hợp theo Phòng ban (Toàn công ty) HOẶC Phân bổ tải việc thành viên (Trưởng phòng) -->
+  {% if is_company_scope %}
+  <section class="bg-white border border-slate-200 rounded-lg overflow-hidden">
+    <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-900">
+      Tổng hợp theo Phòng ban (bấm vào phòng để xem tải việc từng thành viên)
+    </div>
+    <div class="divide-y divide-slate-100 text-xs">
+      {% for ds in dept_stats %}
+      <details class="group">
+        <summary class="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 cursor-pointer hover:bg-slate-50 list-none">
+          <div class="font-semibold text-slate-900">
+            <span class="font-mono text-slate-500 mr-1">{{ ds.dept.code }}</span> {{ ds.dept.name }}
+          </div>
+          <div class="flex flex-wrap items-center gap-3 tabular-nums">
+            <span>Mở: <strong>{{ ds.open }}</strong></span>
+            <span class="{% if ds.overdue > 0 %}text-error font-bold{% else %}text-slate-500{% endif %}">Quá hạn: {{ ds.overdue }}</span>
+            <span class="{% if ds.support > 0 %}text-error font-bold{% else %}text-slate-500{% endif %}">Vướng: {{ ds.support }}</span>
+            {% if ds.weekly_total > 0 %}
+            <span>BC tuần: <strong>{{ ds.weekly_submitted }}/{{ ds.weekly_total }}</strong></span>
+            {% endif %}
+          </div>
+        </summary>
+        <div class="px-4 pb-3 pt-1 bg-slate-50/70 space-y-2 border-t border-slate-100">
+          {% if ds.missing_names %}
+          <div class="text-slate-600">Chưa nộp báo cáo tuần: <strong class="text-amber-800">{{ ds.missing_names|join:", " }}</strong></div>
+          {% endif %}
+          {% if ds.members %}
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            {% for m in ds.members %}
+            <div class="bg-white border border-slate-200 rounded px-3 py-2 flex items-center justify-between gap-2 tabular-nums">
+              <span class="font-medium text-slate-800 truncate">{{ m.user.full_name }}</span>
+              <span class="text-slate-600 shrink-0">{{ m.open }} mở{% if m.overdue %} · <strong class="text-error">{{ m.overdue }} trễ</strong>{% endif %}{% if m.support %} · <strong class="text-error">{{ m.support }} vướng</strong>{% endif %}</span>
+            </div>
+            {% endfor %}
+          </div>
+          {% else %}
+          <div class="text-slate-400">Không có đầu việc phân công cho thành viên trong phòng này.</div>
+          {% endif %}
+        </div>
+      </details>
+      {% endfor %}
+    </div>
+  </section>
+  {% elif member_workload_rows %}
+  <section class="bg-white border border-slate-200 rounded-lg p-4 space-y-2.5 text-xs">
+    <div class="font-bold text-slate-900">Phân bổ tải việc thành viên trong phòng</div>
+    {% for r in member_workload_rows %}
+    <div class="space-y-1">
+      <div class="flex justify-between tabular-nums">
+        <span class="font-medium text-slate-800">{{ r.user.full_name }}</span>
+        <span>{{ r.open }} việc mở · <span class="{% if r.overdue > 0 %}text-error font-bold{% endif %}">{{ r.overdue }} quá hạn</span> · <span class="{% if r.support > 0 %}text-error font-bold{% endif %}">{{ r.support }} vướng</span></span>
+      </div>
+      <div class="h-2 rounded-full bg-slate-100 overflow-hidden">
+        <div style="width: {{ r.bar_pct }}%" class="h-full bg-primary rounded-full"></div>
+      </div>
+    </div>
+    {% endfor %}
+  </section>
+  {% endif %}
+
+  <!-- Hoạt động nhân viên hôm nay (Nhật ký hằng ngày hôm nay) -->
+  <section class="bg-white border border-slate-200 rounded-lg overflow-hidden">
+    <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-900">
+      Hoạt động nhân viên hôm nay ({{ today_logs_count }} nhật ký đã ghi)
+    </div>
+    {% if today_logs_by_dept %}
+    <div class="divide-y divide-slate-100 text-xs">
+      {% for grp in today_logs_by_dept %}
+      <details open>
+        <summary class="px-4 py-2 bg-slate-50/50 font-semibold text-slate-700 cursor-pointer">{{ grp.dept_name }} ({{ grp.logs|length }})</summary>
+        <div class="divide-y divide-slate-100">
+          {% for dl in grp.logs %}
+          <div onclick="openDetailModal('{{ dl.task_id }}')" class="px-4 py-2.5 flex flex-wrap justify-between gap-2 hover:bg-slate-50 cursor-pointer">
+            <div class="space-y-0.5">
+              <div>
+                <strong>{% if dl.author %}{{ dl.author.full_name }}{% else %}—{% endif %}</strong>
+                <span class="text-slate-500">· {{ dl.task.code }} {{ dl.task.title }}</span>
+              </div>
+              <div class="text-slate-700">{{ dl.work_done }}</div>
+              {% if dl.issues %}<div class="text-error">Vướng mắc: {{ dl.issues }}</div>{% endif %}
+            </div>
+            <span class="font-mono font-bold tabular-nums text-slate-700 shrink-0">{{ dl.progress }}%</span>
+          </div>
+          {% endfor %}
+        </div>
+      </details>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="p-4 text-xs text-slate-500">Hôm nay chưa có bản ghi nhật ký công việc nào.</div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

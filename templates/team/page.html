@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Giao việc nhóm — TAG{% endblock %}
+
+{% block content %}
+<div
+  id="pageRefreshHost"
+  hx-get="{{ request.get_full_path }}{% if '?' in request.get_full_path %}&{% else %}?{% endif %}partial=1"
+  hx-trigger="tagDoRefresh"
+  hx-swap="innerHTML"
+>
+  {% include "team/_content.html" %}
+</div>
+{% endblock %}

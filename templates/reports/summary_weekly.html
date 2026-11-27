@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% load tag_ui %}
+{% block title %}Tổng hợp báo cáo tuần — TAG{% endblock %}
+
+{% block content %}
+<div class="space-y-3.5">
+  {% include "reports/_subnav.html" %}
+
+  <div class="print-only mb-4">
+    <h1 class="text-lg font-bold">TỔNG HỢP BÁO CÁO TUẦN — TAG</h1>
+    <div class="text-xs mt-1">
+      Tuần: <strong>{{ week_start|date_vn }} – {{ week_end|date_vn }}</strong> ·
+      {{ submitted_count }}/{{ total_users }} đã lập · {{ unsubmitted_count }} chưa lập · {{ total_issues }} vướng mắc
+    </div>
+  </div>
+
+  <div class="bg-white border border-slate-200 rounded-lg overflow-hidden">
+    <div class="p-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 no-print">
+      <div class="flex flex-wrap items-center gap-2">
+        <a href="/reports/summary/?week={{ prev_week|date:'Y-m-d' }}" class="btn btn-sm btn-outline bg-white text-xs">‹ Tuần trước</a>
+        <span class="text-xs font-bold text-slate-900 tabular-nums">{{ week_start|date_vn }} – {{ week_end|date_vn }}</span>
+        {% if next_week %}
+        <a href="/reports/summary/?week={{ next_week|date:'Y-m-d' }}" class="btn btn-sm btn-outline bg-white text-xs">Tuần sau ›</a>
+        {% else %}
+        <button type="button" disabled class="btn btn-sm btn-outline bg-slate-100 text-xs opacity-45">Tuần sau ›</button>
+        {% endif %}
+      </div>
+      <div class="flex flex-wrap items-center gap-3 text-xs tabular-nums">
+        <span><strong>{{ submitted_count }}/{{ total_users }}</strong> đã lập · {{ unsubmitted_count }} chưa lập · <strong class="{% if total_issues > 0 %}text-error{% endif %}">{{ total_issues }} vướng mắc</strong></span>
+        <button type="button" onclick="window.print()" class="btn btn-sm btn-outline bg-white text-xs">In / PDF</button>
+      </div>
+    </div>
+
+    <div class="overflow-x-auto">
+      <table class="table table-sm w-full text-xs">
+        <thead class="bg-slate-50 text-slate-600">
+          <tr>
+            <th class="w-10">STT</th>
+            <th>Họ và tên</th>
+            <th>Phòng ban</th>
+            <th class="text-right">Số đầu việc</th>
+            <th class="text-right">Vướng mắc</th>
+            <th>Tình trạng</th>
+            <th>Cập nhật gần nhất</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for r in rows %}
+          <tr
+            onclick="window.location='/reports/summary/{{ r.user.id }}/?week={{ week_start|date:'Y-m-d' }}'"
+            class="hover:bg-slate-50 cursor-pointer {% if not r.submitted %}opacity-55{% endif %}"
+          >
+            <td class="tabular-nums">{{ r.stt }}</td>
+            <td class="font-semibold text-slate-900">
+              {{ r.user.full_name }}
+              {% if r.user.is_dept_head %}<span class="badge badge-xs badge-ghost ml-1">{{ r.user.role_display_label }}</span>{% endif %}
+            </td>
+            <td>{{ r.user.department_codes|join:", " }}</td>
+            <td class="text-right tabular-nums">{% if r.submitted %}{{ r.item_count }}{% else %}—{% endif %}</td>
+            <td class="text-right tabular-nums {% if r.issue_count > 0 %}text-error font-bold{% endif %}">{% if r.submitted %}{{ r.issue_count }}{% else %}—{% endif %}</td>
+            <td>
+              {% if r.submitted %}
+              <span class="badge badge-sm badge-success badge-soft font-semibold">Đã lập</span>
+              {% else %}
+              <span class="badge badge-sm badge-ghost">Chưa lập</span>
+              {% endif %}
+            </td>
+            <td class="tabular-nums text-slate-500">{{ r.updated_at|datetime_vn }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

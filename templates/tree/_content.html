@@ -1,0 +1,188 @@
+{% load tag_ui %}
+<div id="treeGanttWrapper" data-mobile-gantt="0" class="space-y-3">
+  <!-- Thanh công cụ gọn (Rút gọn A.2, A.3 & B.3) -->
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <div class="flex items-center gap-2">
+      <h1 class="text-base font-bold text-slate-900">Cây công việc</h1>
+      {% if active_support_count > 0 %}
+      <span class="badge badge-sm badge-error badge-soft font-semibold tabular-nums">{{ active_support_count }} vướng mắc</span>
+      {% endif %}
+    </div>
+
+    <div class="flex flex-wrap items-center gap-1.5">
+      <input
+        type="search"
+        name="q"
+        value="{{ search_q }}"
+        placeholder="Tìm mã, tên, người phụ trách..."
+        class="input input-bordered input-sm w-48 sm:w-56 text-xs bg-white"
+        hx-get="/tree/?month={{ month_str }}{% if show_archived %}&archived=1{% endif %}&partial=1"
+        hx-trigger="input changed delay:300ms, search"
+        hx-target="#pageRefreshHost"
+        hx-push-url="true"
+      />
+
+      <div class="join border border-slate-300 rounded-md bg-white">
+        <a
+          href="/tree/?month={{ prev_month }}{% if search_q %}&q={{ search_q|urlencode }}{% endif %}{% if show_archived %}&archived=1{% endif %}"
+          class="btn btn-ghost btn-sm join-item px-2"
+          title="Tháng trước"
+        >‹</a>
+        <span class="px-2.5 flex items-center text-xs font-semibold tabular-nums text-slate-800">{{ month_label }}</span>
+        <a
+          href="/tree/?month={{ next_month }}{% if search_q %}&q={{ search_q|urlencode }}{% endif %}{% if show_archived %}&archived=1{% endif %}"
+          class="btn btn-ghost btn-sm join-item px-2"
+          title="Tháng sau"
+        >›</a>
+      </div>
+
+      {% if not is_current_month %}
+      <a href="/tree/?month={{ current_month_str }}{% if search_q %}&q={{ search_q|urlencode }}{% endif %}{% if show_archived %}&archived=1{% endif %}" class="btn btn-sm btn-outline text-xs">Tháng này</a>
+      {% endif %}
+
+      <button type="button" onclick="toggleCollapseAllT34()" class="btn btn-sm btn-outline text-xs">Thu gọn / Mở rộng</button>
+
+      <!-- Nút chỉ hiện trên điện thoại để bật/tắt lịch tháng (Rút gọn A.3) -->
+      <button type="button" onclick="toggleMobileGantt(this)" class="btn btn-sm btn-outline text-xs md:hidden">Lịch tháng</button>
+
+      {% if can_archive_toggle %}
+      <a
+        href="/tree/?month={{ month_str }}{% if search_q %}&q={{ search_q|urlencode }}{% endif %}{% if not show_archived %}&archived=1{% endif %}"
+        class="btn btn-sm text-xs {% if show_archived %}btn-neutral{% else %}btn-outline{% endif %}"
+      >Mục lưu trữ</a>
+      {% endif %}
+
+      {% if can_create %}
+      <button type="button" onclick="openCreateModal('plan')" class="btn btn-sm btn-primary text-xs">+ Thêm công việc</button>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Bảng cây phân cấp & Biểu đồ tháng CSS Grid: 0 thanh cuộn lặp từng dòng! -->
+  <div class="bg-white border border-slate-200 rounded-lg overflow-hidden">
+    {% if rows %}
+    <div id="treeScrollOuter" class="md:overflow-x-visible">
+      <div id="treeInnerCanvas" class="w-full">
+        <!-- Dòng tiêu đề lưới ngày (mở rộng cột trái trên màn hình rộng để không cắt tiêu đề tiếng Việt) -->
+        <div class="hidden md:grid md:grid-cols-[410px_1fr] xl:grid-cols-[540px_1fr] 2xl:grid-cols-[600px_1fr] border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
+          <div class="px-3 py-2 border-r border-slate-200 flex items-center justify-between gap-2">
+            <span>Hạng mục &amp; Đầu việc</span>
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="w-10 text-right">Tiến độ</span>
+              <span class="w-[92px] text-right">Trạng thái</span>
+            </div>
+          </div>
+          <div class="grid" style="grid-template-columns: repeat({{ total_days }}, minmax(0, 1fr));">
+            {% for d in days %}
+            <div class="text-center py-2 border-r border-slate-100 last:border-r-0 tabular-nums text-xs {% if d.is_today %}gantt-today text-primary font-bold{% elif d.is_weekend %}gantt-weekend text-slate-400{% else %}text-slate-500{% endif %}">
+              {{ d.num }}
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+
+        <!-- Danh sách các dòng 4 tầng -->
+        <div>
+          {% for r in rows %}
+          <div
+            data-tree-row
+            data-node-id="{{ r.node.id }}"
+            data-level="{{ r.node.level }}"
+            data-parent-id="{{ r.node.parent_id|default:'' }}"
+            data-project-id="{{ r.node.project_id|default:'' }}"
+            data-phase-id="{{ r.node.phase_id|default:'' }}"
+            onclick="openDetailModal('{{ r.node.id }}')"
+            class="grid grid-cols-1 md:grid-cols-[410px_1fr] xl:grid-cols-[540px_1fr] 2xl:grid-cols-[600px_1fr] border-b border-slate-100 last:border-b-0 hover:bg-slate-50/90 cursor-pointer {% if r.is_archived_branch %}opacity-60 bg-slate-50/70{% endif %}"
+          >
+            <!-- Cột trái: Thanh màu tầng + thụt lề gọn -->
+            <div class="tier-border-{{ r.node.level }} px-3 py-2 md:border-r border-slate-200 flex items-center justify-between gap-2 min-w-0">
+              <div style="padding-left: {% widthratio r.depth 1 14 %}px" class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  {% if r.has_children %}
+                  <button
+                    type="button"
+                    data-collapse-btn
+                    onclick="toggleTreeNode(event, '{{ r.node.id }}')"
+                    class="w-4 h-4 flex items-center justify-center text-slate-500 hover:text-slate-900 shrink-0 text-xs"
+                    title="Thu gọn / Mở rộng"
+                  >▾</button>
+                  {% else %}
+                  <span class="w-3 shrink-0"></span>
+                  {% endif %}
+                  <span class="font-mono text-xs text-slate-500 shrink-0">{{ r.node.code }}</span>
+                  <span class="truncate {% if r.node.level == 1 %}font-bold text-sm{% elif r.node.level == 2 %}font-bold text-xs{% elif r.node.level == 3 %}font-semibold text-xs{% else %}text-xs{% endif %} text-slate-900" title="{{ r.node.title }}">
+                    {{ r.node.title }}
+                  </span>
+                  {% if r.is_archived_branch %}
+                  <span class="badge badge-xs badge-ghost shrink-0">Lưu trữ</span>
+                  {% endif %}
+                </div>
+
+                <!-- Thông tin gọn hiện mặc định trên điện thoại khi lưới 30 ngày đang ẩn -->
+                <div data-mobile-inline-meta class="md:hidden pl-4 mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500 tabular-nums">
+                  <span>{{ r.node.owner.full_name }}</span>
+                  {% if r.node.due_date %}
+                  <span>·</span>
+                  <span class="{% if r.is_overdue %}text-error font-semibold{% endif %}">Hạn {{ r.node.due_date|short_date_vn }}</span>
+                  {% endif %}
+                </div>
+              </div>
+
+              <div class="flex items-center gap-2 shrink-0">
+                <span class="text-xs font-mono tabular-nums font-semibold text-slate-700 w-10 text-right">{{ r.node.progress }}%</span>
+                <span class="w-[92px] flex justify-end">{% status_badge r.node.status %}</span>
+              </div>
+            </div>
+
+            <!-- Cột phải: Lưới ngày trong tháng vừa khít 100%, tuyệt đối không có thanh cuộn lặp từng dòng -->
+            <div data-mobile-gantt-col class="hidden md:flex items-center bg-white overflow-hidden">
+              {% if r.timeline.mode == 'before' %}
+              <div class="w-full px-3 py-1.5 text-xs text-slate-500 italic">{{ r.timeline.label }}</div>
+              {% elif r.timeline.mode == 'after' %}
+              <div class="w-full px-3 py-1.5 text-xs text-slate-500 italic text-right">{{ r.timeline.label }}</div>
+              {% elif r.timeline.mode == 'bar' %}
+              <div class="relative w-full h-9 flex items-center">
+                <div class="grid absolute inset-0 pointer-events-none" style="grid-template-columns: repeat({{ total_days }}, minmax(0, 1fr));">
+                  {% for d in days %}
+                  <div class="border-r border-slate-100 last:border-r-0 {% if d.is_today %}gantt-today{% elif d.is_weekend %}gantt-weekend{% endif %}"></div>
+                  {% endfor %}
+                </div>
+                <div
+                  style="left: {{ r.timeline.left_pct }}; width: {{ r.timeline.width_pct }};"
+                  class="absolute h-5 rounded {{ r.timeline.bar_class }} flex items-center px-1.5 overflow-hidden shadow-xs"
+                  title="{{ r.node.code }} · {{ r.node.start_date|short_date_vn }} → {{ r.node.due_date|short_date_vn }} ({{ r.node.progress }}%)"
+                >
+                  {% if r.timeline.high_priority %}
+                  <span class="w-1.5 h-1.5 rounded-full bg-amber-300 mr-1 shrink-0" title="Ưu tiên cao / Khẩn cấp"></span>
+                  {% endif %}
+                  <span class="text-xs font-semibold tabular-nums truncate leading-none">{{ r.node.progress }}%</span>
+                </div>
+              </div>
+              {% else %}
+              <div class="w-full px-3 py-1.5 text-xs text-slate-400">Chưa đặt lịch</div>
+              {% endif %}
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+    {% else %}
+    <div class="p-8 text-center text-xs text-slate-500">
+      {% if search_q %}Không tìm thấy mục công việc nào khớp từ khóa "{{ search_q }}".{% else %}Chưa có dự án hoặc công việc nào trong phạm vi hiển thị của bạn.{% endif %}
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- Chú thích màu sắc khớp 100% thanh đang vẽ -->
+  <div class="flex flex-wrap items-center gap-3 text-xs text-slate-500">
+    <span class="inline-flex items-center gap-1.5"><i class="w-3 h-2.5 rounded gantt-bar-t1 inline-block"></i> Dự án</span>
+    <span class="inline-flex items-center gap-1.5"><i class="w-3 h-2.5 rounded gantt-bar-t2 inline-block"></i> Giai đoạn</span>
+    <span class="inline-flex items-center gap-1.5"><i class="w-3 h-2.5 rounded gantt-bar-t3 inline-block"></i> Hạng mục</span>
+    <span class="inline-flex items-center gap-1.5"><i class="w-3 h-2.5 rounded gantt-bar-t4 inline-block"></i> Đầu việc</span>
+    <span class="inline-flex items-center gap-1.5"><i class="w-3 h-2.5 rounded gantt-bar-blocked inline-block"></i> Có vướng mắc</span>
+    {% if is_current_month %}
+    <span class="inline-flex items-center gap-1.5"><i class="w-3 h-2.5 rounded gantt-today border border-primary/40 inline-block"></i> Hôm nay ({{ today_vn|short_date_vn }})</span>
+    {% endif %}
+  </div>
+</div>

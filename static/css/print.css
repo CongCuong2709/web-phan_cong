@@ -1,0 +1,52 @@
+/* Chuẩn in A4 cho Báo cáo tuần và Tổng hợp báo cáo tuần (Đặc tả 1.3 & 7.5) */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 14mm 12mm;
+  }
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-size: 12px !important;
+  }
+  header,
+  nav,
+  .no-print,
+  #toastStack,
+  dialog {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  .print-table-force {
+    display: block !important;
+  }
+  .print-hide-mobile-cards {
+    display: none !important;
+  }
+  main {
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+  table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+  }
+  th, td {
+    border: 1px solid #334155 !important;
+    padding: 6px 8px !important;
+    vertical-align: top !important;
+  }
+  input, select, textarea {
+    border: none !important;
+    background: transparent !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    appearance: none !important;
+  }
+}
+.print-only {
+  display: none;
+}

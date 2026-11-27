@@ -1,0 +1,5 @@
+{% if nav_unread_count > 0 %}
+<span class="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-error text-white text-xs font-bold flex items-center justify-center tabular-nums leading-none shadow-xs">
+  {% if nav_unread_count > 99 %}99+{% else %}{{ nav_unread_count }}{% endif %}
+</span>
+{% endif %}
