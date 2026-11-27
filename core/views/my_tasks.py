@@ -35,7 +35,7 @@ def my_tasks_view(request):
     all_my_tasks = list(
         WorkNode.objects.active()
         .filter(level=Level.TASK, owner=user)
-        .select_related("parent", "project", "phase", "department", "owner")
+        .select_related("parent", "project", "phase", "department", "owner", "assigned_by")
         .annotate(
             comment_count=Count("comments", distinct=True),
             attachment_count=Count("attachments", distinct=True),

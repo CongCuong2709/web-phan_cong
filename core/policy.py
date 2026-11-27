@@ -174,12 +174,23 @@ def creatable_levels(user: User) -> list[int]:
         return [Level.PROJECT, Level.PHASE, Level.CATEGORY, Level.TASK]
     levels: list[int] = []
     if user.role == Role.BOARD:
-        levels.append(Level.PROJECT)
+        # HĐQT tạo Dự án (T1), giao Hạng mục (T3) và giao Đầu việc trực tiếp (T4) cho đúng Trưởng phòng
+        levels.extend([Level.PROJECT, Level.CATEGORY, Level.TASK])
     if user.role == Role.DIRECTOR:
         levels.extend([Level.PHASE, Level.CATEGORY])
-    if user.is_dept_head:
+    if user.is_dept_head and Level.TASK not in levels:
         levels.append(Level.TASK)
     return levels
+
+
+def is_board_assigned_task(task: WorkNode) -> bool:
+    """Đầu việc T4 do Hội đồng quản trị giao trực tiếp cho Trưởng phòng."""
+    return bool(
+        task.level == Level.TASK
+        and task.assigned_by_id
+        and task.assigned_by
+        and task.assigned_by.role == Role.BOARD
+    )
 
 
 def can_create_node(user: User, level: int, parent: WorkNode | None = None) -> bool:
@@ -193,9 +204,15 @@ def can_create_node(user: User, level: int, parent: WorkNode | None = None) -> b
 
     if user.role == Role.ADMIN:
         return True
-    if level in (Level.PHASE, Level.CATEGORY):
+    if level == Level.PHASE:
+        return user.role == Role.DIRECTOR and parent.project_owner_id == user.id
+    if level == Level.CATEGORY:
+        if user.role == Role.BOARD:
+            return True
         return user.role == Role.DIRECTOR and parent.project_owner_id == user.id
     if level == Level.TASK:
+        if user.role == Role.BOARD:
+            return parent.level == Level.CATEGORY
         return (
             parent.level == Level.CATEGORY
             and parent.owner_id == user.id
@@ -211,9 +228,15 @@ def can_edit_node(user: User, node: WorkNode) -> bool:
         return True
     if node.level == Level.PROJECT:
         return user.role == Role.BOARD or (user.role == Role.DIRECTOR and node.owner_id == user.id)
-    if node.level in (Level.PHASE, Level.CATEGORY):
+    if node.level == Level.PHASE:
         return user.role == Role.DIRECTOR and node.project_owner_id == user.id
+    if node.level == Level.CATEGORY:
+        return (user.role == Role.BOARD and node.created_by_id == user.id) or (
+            user.role == Role.DIRECTOR and node.project_owner_id == user.id
+        )
     if node.level == Level.TASK:
+        if is_board_assigned_task(node):
+            return user.role == Role.BOARD
         return bool(node.parent_id and node.parent and node.parent.owner_id == user.id)
     return False
 
@@ -229,14 +252,23 @@ def can_change_owner(user: User, node: WorkNode) -> bool:
     if node.level == Level.PROJECT:
         return user.role == Role.BOARD
     if node.level == Level.CATEGORY:
-        return user.role == Role.DIRECTOR and node.project_owner_id == user.id
+        return (user.role == Role.BOARD and node.created_by_id == user.id) or (
+            user.role == Role.DIRECTOR and node.project_owner_id == user.id
+        )
     if node.level == Level.TASK:
+        if is_board_assigned_task(node):
+            return user.role == Role.BOARD
         return bool(node.parent_id and node.parent and node.parent.owner_id == user.id)
     return False
 
 
 def is_self_managed_task(user: User, task: WorkNode) -> bool:
-    """Trưởng phòng tự làm đầu việc trong hạng mục mình phụ trách (Đặc tả 5.1.2 & 11.8)."""
+    """
+    Trưởng phòng tự làm đầu việc do chính mình/nội bộ tạo trong hạng mục mình phụ trách.
+    LƯU Ý: Nếu đầu việc do HĐQT giao cho Trưởng phòng -> KHÔNG tự hoàn thành, phải Báo xong để HĐQT duyệt!
+    """
+    if is_board_assigned_task(task):
+        return False
     return bool(
         task.level == Level.TASK
         and task.owner_id == user.id
@@ -259,9 +291,11 @@ def can_review_or_unblock_task(user: User, task: WorkNode) -> bool:
         return False
     if task.status == Status.DONE:
         return False
-    return user.role == Role.ADMIN or bool(
-        task.parent_id and task.parent and task.parent.owner_id == user.id
-    )
+    if user.role == Role.ADMIN:
+        return True
+    if is_board_assigned_task(task):
+        return user.role == Role.BOARD
+    return bool(task.parent_id and task.parent and task.parent.owner_id == user.id)
 
 
 def can_comment_on_task(user: User, task: WorkNode) -> bool:
@@ -317,9 +351,15 @@ def can_manage_assignment_files(user: User, node: WorkNode) -> bool:
         return True
     if node.level == Level.PROJECT:
         return user.role == Role.BOARD or (user.role == Role.DIRECTOR and node.owner_id == user.id)
-    if node.level in (Level.PHASE, Level.CATEGORY):
+    if node.level == Level.PHASE:
         return user.role == Role.DIRECTOR and node.project_owner_id == user.id
+    if node.level == Level.CATEGORY:
+        return (user.role == Role.BOARD and node.created_by_id == user.id) or (
+            user.role == Role.DIRECTOR and node.project_owner_id == user.id
+        )
     if node.level == Level.TASK:
+        if is_board_assigned_task(node):
+            return user.role == Role.BOARD
         return bool(
             (node.parent_id and node.parent and node.parent.owner_id == user.id)
             or node.assigned_by_id == user.id

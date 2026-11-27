@@ -75,6 +75,21 @@ def overview_report_view(request):
                     "detail": n.blocker_note or n.bottleneck_alert or "Đang vướng",
                 }
             )
+        elif (
+            user.role in (Role.BOARD, Role.ADMIN)
+            and n.status == Status.PENDING_REVIEW
+            and policy.is_board_assigned_task(n)
+        ):
+            attention_items.append(
+                {
+                    "node": n,
+                    "severity": 1.5,
+                    "metric": 9998,
+                    "reason": "Chờ HĐQT duyệt",
+                    "badge_cls": "badge-warning badge-soft",
+                    "detail": f"{n.owner.full_name} đã báo xong",
+                }
+            )
         elif rules.is_overdue(n, today):
             late = abs(rules.days_remaining(n, today) or 0)
             attention_items.append(

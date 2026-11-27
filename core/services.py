@@ -66,6 +66,13 @@ def record_audit(
     )
 
 
+def _task_reviewer(task: WorkNode) -> User | None:
+    """Đầu mối duyệt / nhận báo vướng mắc của đầu việc T4 (HĐQT nếu HĐQT giao; ngược lại Trưởng phòng phụ trách Hạng mục)."""
+    if policy.is_board_assigned_task(task):
+        return task.assigned_by
+    return task.parent.owner if task.parent_id else None
+
+
 def _compute_notification_url(recipient: User, node: WorkNode, kind: str) -> str:
     """Chọn đúng màn hình phù hợp vai trò người nhận và tự mở hộp thoại Chi tiết đúng tab."""
     if node.level < Level.TASK:
@@ -347,7 +354,13 @@ def create_node(
         department = parent.department
         if not owner or not owner.is_active:
             raise DomainError("Đầu việc bắt buộc phải chọn người thực hiện đang hoạt động.")
-        if owner.id != parent.owner_id and not owner.belongs_to(department.id):
+        if user.role == Role.BOARD:
+            if not owner.is_head_of(department.id):
+                raise DomainError(
+                    f"Hội đồng quản trị chỉ được giao đầu việc trực tiếp cho Trưởng phòng của phòng {department.code}, "
+                    "không giao vượt cấp xuống nhân viên."
+                )
+        elif owner.id != parent.owner_id and not owner.belongs_to(department.id):
             raise DomainError(
                 f"Đầu việc chỉ được giao cho Trưởng phòng phụ trách Hạng mục hoặc nhân sự thuộc phòng {department.code}."
             )
@@ -500,7 +513,12 @@ def update_node(
             node.owner = owner
             node.department = target_dept
         elif node.level == Level.TASK:
-            if owner.id != node.parent.owner_id and not owner.belongs_to(node.department_id):
+            if user.role == Role.BOARD:
+                if not owner.is_head_of(node.department_id):
+                    raise DomainError(
+                        f"Hội đồng quản trị chỉ được giao đầu việc trực tiếp cho Trưởng phòng của phòng {node.department.code}."
+                    )
+            elif owner.id != node.parent.owner_id and not owner.belongs_to(node.department_id):
                 raise DomainError(
                     f"Người thực hiện phải thuộc phòng {node.department.code} hoặc là Trưởng phòng phụ trách Hạng mục."
                 )
@@ -676,15 +694,17 @@ def submit_or_complete_task(
         after_data=_node_snapshot(task),
         request=request,
     )
-    if not self_complete and task.parent_id:
-        notify_user(
-            recipient=task.parent.owner,
-            actor=user,
-            node=task,
-            kind=NotificationKind.SUBMITTED,
-            title=f"{user.full_name} đã báo xong {task.code} · {task.title} — chờ bạn duyệt",
-            excerpt=(note or "").strip(),
-        )
+    if not self_complete:
+        reviewer = _task_reviewer(task)
+        if reviewer:
+            notify_user(
+                recipient=reviewer,
+                actor=user,
+                node=task,
+                kind=NotificationKind.SUBMITTED,
+                title=f"{user.full_name} đã báo xong {task.code} · {task.title} — chờ bạn duyệt",
+                excerpt=clean_note,
+            )
     return task
 
 
@@ -916,15 +936,17 @@ def transition_task_by_assignee(
         after_data=_node_snapshot(task),
         request=request,
     )
-    if new_status == Status.BLOCKED and task.parent_id:
-        notify_user(
-            recipient=task.parent.owner,
-            actor=user,
-            node=task,
-            kind=NotificationKind.BLOCKER,
-            title=f"{user.full_name} báo Đang vướng trên {task.code} · {task.title}",
-            excerpt=note_clean,
-        )
+    if new_status == Status.BLOCKED:
+        reviewer = _task_reviewer(task)
+        if reviewer:
+            notify_user(
+                recipient=reviewer,
+                actor=user,
+                node=task,
+                kind=NotificationKind.BLOCKER,
+                title=f"{user.full_name} báo Đang vướng trên {task.code} · {task.title}",
+                excerpt=note_clean,
+            )
     return task
 
 
@@ -973,9 +995,10 @@ def post_task_comment(
             after_data={"blocker_note": task.blocker_note},
             request=request,
         )
-        if task.parent_id:
+        reviewer = _task_reviewer(task)
+        if reviewer:
             notify_user(
-                recipient=task.parent.owner,
+                recipient=reviewer,
                 actor=user,
                 node=task,
                 kind=NotificationKind.BLOCKER,
@@ -991,17 +1014,18 @@ def post_task_comment(
             actor=user,
             request=request,
         )
-        # Báo đầu mối còn lại trên đầu việc (NV nhắn -> báo TP; TP nhắn -> báo NV; Admin nhắn -> báo cả hai)
+        # Báo đầu mối còn lại trên đầu việc (Người làm nhắn -> báo người duyệt; người duyệt nhắn -> báo người làm)
+        reviewer = _task_reviewer(task)
         recipients = []
         if user.id == task.owner_id:
-            if task.parent_id:
-                recipients.append(task.parent.owner)
-        elif task.parent_id and user.id == task.parent.owner_id:
+            if reviewer:
+                recipients.append(reviewer)
+        elif reviewer and user.id == reviewer.id:
             recipients.append(task.owner)
         else:
             recipients.append(task.owner)
-            if task.parent_id and task.parent.owner_id != task.owner_id:
-                recipients.append(task.parent.owner)
+            if reviewer and reviewer.id != task.owner_id:
+                recipients.append(reviewer)
         for rec in recipients:
             notify_user(
                 recipient=rec,

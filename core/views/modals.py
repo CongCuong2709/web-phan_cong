@@ -26,6 +26,8 @@ def _eligible_parents(user: User, level: int) -> list[WorkNode]:
     qs = WorkNode.objects.active().filter(level=level - 1).select_related("project", "phase", "department", "owner")
     if user.role == Role.ADMIN:
         return list(qs.order_by("code"))
+    if user.role == Role.BOARD and level in (Level.CATEGORY, Level.TASK):
+        return list(qs.order_by("code"))
     if level == Level.PHASE:
         return list(qs.filter(owner=user).order_by("code"))
     if level == Level.CATEGORY:
@@ -37,7 +39,7 @@ def _eligible_parents(user: User, level: int) -> list[WorkNode]:
     return []
 
 
-def _eligible_owners_and_depts(level: int, parent: WorkNode | None, selected_owner_id: str | None = None):
+def _eligible_owners_and_depts(level: int, parent: WorkNode | None, selected_owner_id: str | None = None, actor: User | None = None):
     if level == Level.PROJECT:
         owners = list(User.objects.filter(is_active=True, role=Role.DIRECTOR).order_by("full_name"))
         return owners, []
@@ -58,6 +60,18 @@ def _eligible_owners_and_depts(level: int, parent: WorkNode | None, selected_own
             depts = list(Department.objects.all())
         return owners, depts
     if level == Level.TASK and parent and parent.department_id:
+        if actor and actor.role == Role.BOARD:
+            # HĐQT chỉ giao đầu việc trực tiếp cho đúng Trưởng phòng của phòng ban đó (không giao vượt cấp xuống nhân viên)
+            owners = list(
+                User.objects.filter(
+                    is_active=True,
+                    user_departments__department_id=parent.department_id,
+                    user_departments__is_head=True,
+                )
+                .distinct()
+                .order_by("full_name")
+            )
+            return owners, [parent.department]
         owners = list(
             User.objects.filter(is_active=True)
             .filter(Q(pk=parent.owner_id) | Q(user_departments__department_id=parent.department_id))
@@ -108,7 +122,7 @@ def create_modal_view(request):
     selected_parent = next((p for p in parents if str(p.id) == str(req_parent_id)), parents[0] if parents else None)
 
     req_owner_id = request.GET.get("owner_id", "")
-    owners, depts = _eligible_owners_and_depts(selected_level, selected_parent, req_owner_id)
+    owners, depts = _eligible_owners_and_depts(selected_level, selected_parent, req_owner_id, actor=user)
 
     suggested_code = services.suggest_next_code(selected_level, selected_parent)
     suggested_start, suggested_due = _suggest_clamped_dates(selected_parent)
@@ -357,7 +371,7 @@ def _render_detail_context(
     edit_depts = []
     can_change_dept = False
     if edit_mode and policy.can_edit_node(user, node):
-        edit_owners, edit_depts = _eligible_owners_and_depts(node.level, node.parent, str(node.owner_id))
+        edit_owners, edit_depts = _eligible_owners_and_depts(node.level, node.parent, str(node.owner_id), actor=user)
         if node.level == Level.CATEGORY:
             can_change_dept = not node.children.exists()
             if can_change_dept:

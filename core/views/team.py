@@ -57,9 +57,13 @@ def team_view(request):
     support_count = sum(1 for t in all_tasks if rules.needs_support(t))
 
     # Hộp "Cần bạn xử lý": mỗi đầu việc xuất hiện DUY NHẤT 1 lần theo thứ tự Vướng mắc -> Chờ duyệt -> Quá hạn
+    # Chỉ đưa Vướng mắc / Chờ duyệt mà người xem thực sự có quyền duyệt/gỡ (tránh TP tự duyệt việc HĐQT giao!)
     seen_ids = set()
     inbox_items = []
-    for t in sorted([x for x in all_tasks if rules.needs_support(x)], key=rules.task_daily_sort_key):
+    for t in sorted(
+        [x for x in all_tasks if rules.needs_support(x) and policy.can_review_or_unblock_task(user, x)],
+        key=rules.task_daily_sort_key,
+    ):
         seen_ids.add(t.id)
         inbox_items.append(
             {
@@ -70,7 +74,13 @@ def team_view(request):
             }
         )
     for t in sorted(
-        [x for x in all_tasks if x.id not in seen_ids and x.status == Status.PENDING_REVIEW],
+        [
+            x
+            for x in all_tasks
+            if x.id not in seen_ids
+            and x.status == Status.PENDING_REVIEW
+            and policy.can_review_or_unblock_task(user, x)
+        ],
         key=rules.task_daily_sort_key,
     ):
         seen_ids.add(t.id)

@@ -825,5 +825,112 @@ class TagSystemAcceptanceTests(TestCase):
         self.assertContains(r_doc, "Biên bản nghiệm thu")
         self.assertContains(r_doc, "Cột A")
 
+    def test_board_assigns_category_and_task_to_dept_head_workflow(self):
+        da, gd, hm_kttm, _, _ = self._create_base_tree()
+
+        # 1. HĐQT (DungDN) tạo được Hạng mục (T3) giao thẳng cho Trưởng phòng BCT (ThanhNX) trong Giai đoạn thuộc Dự án
+        hm_bct = services.create_node(
+            self.board,
+            level=Level.CATEGORY,
+            parent=gd,
+            code="HM-HDQT-BCT",
+            title="Hạng mục do HĐQT giao BCT",
+            owner=self.thanh,
+            department=self.dept_bct,
+            start_date=self.today,
+            due_date=self.today + timedelta(days=10),
+        )
+        self.assertEqual(hm_bct.owner_id, self.thanh.id)
+        self.assertTrue(
+            Notification.objects.filter(recipient=self.thanh, node=hm_bct, kind=NotificationKind.ASSIGNED).exists()
+        )
+
+        # 2. HĐQT KHÔNG được tạo Giai đoạn (T2) (vẫn thuộc Điều hành)
+        with self.assertRaises(PermissionDenied):
+            services.create_node(
+                self.board,
+                level=Level.PHASE,
+                parent=da,
+                code="GD-BAD",
+                title="Giai đoạn trái quyền",
+                start_date=self.today,
+                due_date=self.today + timedelta(days=10),
+            )
+
+        # 3. HĐQT KHÔNG được giao Đầu việc (T4) vượt cấp xuống nhân viên thường (LongDN)
+        with self.assertRaises(services.DomainError):
+            services.create_node(
+                self.board,
+                level=Level.TASK,
+                parent=hm_bct,
+                code="DV-SKIP",
+                title="Giao vượt cấp",
+                owner=self.long_bct,
+                start_date=self.today,
+                due_date=self.today + timedelta(days=5),
+            )
+
+        # 4. HĐQT giao Đầu việc (T4) trực tiếp cho Trưởng phòng BCT (ThanhNX) -> hợp lệ!
+        dv_board = services.create_node(
+            self.board,
+            level=Level.TASK,
+            parent=hm_bct,
+            code="DV-HDQT-01",
+            title="Báo cáo mặt bằng tổng thể cho Chủ tịch",
+            owner=self.thanh,
+            start_date=self.today,
+            due_date=self.today + timedelta(days=5),
+            priority=Priority.URGENT,
+        )
+        self.assertTrue(policy.is_board_assigned_task(dv_board))
+        self.assertFalse(policy.is_self_managed_task(self.thanh, dv_board))
+        self.assertTrue(
+            Notification.objects.filter(recipient=self.thanh, node=dv_board, kind=NotificationKind.ASSIGNED).exists()
+        )
+
+        # 5. Trưởng phòng làm xong bấm Báo xong -> sang CHỜ DUYỆT (không tự Đã xong!) & báo Chuông cho HĐQT (DungDN)
+        services.start_task(self.thanh, dv_board)
+        services.submit_or_complete_task(self.thanh, dv_board, note="Em gửi anh Dũng duyệt mặt bằng.")
+        dv_board.refresh_from_db()
+        self.assertEqual(dv_board.status, Status.PENDING_REVIEW)
+        self.assertTrue(
+            Notification.objects.filter(recipient=self.board, node=dv_board, kind=NotificationKind.SUBMITTED).exists()
+        )
+
+        # Trưởng phòng KHÔNG tự duyệt được việc do HĐQT giao
+        with self.assertRaises(PermissionDenied):
+            services.approve_task(self.thanh, dv_board)
+
+        # Trên Báo cáo tổng quan của HĐQT hiện rõ "Chờ HĐQT duyệt"
+        c_board = Client()
+        c_board.force_login(self.board)
+        r_ov = c_board.get("/reports/overview/")
+        self.assertEqual(r_ov.status_code, 200)
+        self.assertContains(r_ov, "Chờ HĐQT duyệt")
+        self.assertContains(r_ov, "DV-HDQT-01")
+
+        # 6. HĐQT (DungDN hoặc thành viên HĐQT khác DungDA) Trả về rồi Duyệt hoàn thành
+        services.reject_task(self.board, dv_board, reason="Bổ sung cao độ nền")
+        dv_board.refresh_from_db()
+        self.assertEqual(dv_board.status, Status.IN_PROGRESS)
+        self.assertTrue(
+            Notification.objects.filter(recipient=self.thanh, node=dv_board, kind=NotificationKind.REJECTED).exists()
+        )
+
+        services.submit_or_complete_task(self.thanh, dv_board, note="Đã bổ sung cao độ nền")
+        services.approve_task(self.board, dv_board, note="Duyệt đạt yêu cầu")
+        dv_board.refresh_from_db()
+        self.assertEqual(dv_board.status, Status.DONE)
+        self.assertTrue(
+            Notification.objects.filter(recipient=self.thanh, node=dv_board, kind=NotificationKind.APPROVED).exists()
+        )
+
+        # Kiểm tra form tạo T4 khi đăng nhập HĐQT chỉ liệt kê đúng Trưởng phòng BCT (không có LongDN)
+        r_form = c_board.get(f"/nodes/create-form/?mode=plan&level=4&parent_id={hm_bct.id}")
+        self.assertEqual(r_form.status_code, 200)
+        self.assertContains(r_form, self.thanh.full_name)
+        self.assertNotContains(r_form, self.long_bct.full_name)
+
+
 
 
