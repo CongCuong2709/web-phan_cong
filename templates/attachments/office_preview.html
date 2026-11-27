@@ -1,0 +1,127 @@
+{% load static tag_ui %}
+<!DOCTYPE html>
+<html lang="vi" data-theme="corporate">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{{ att.original_name }} — Xem tệp TAG</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}?v=7" />
+  <link rel="stylesheet" href="{% static 'css/print.css' %}?v=7" />
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen flex flex-col">
+  <!-- Thanh công cụ xem tệp cố định trên cùng -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 no-print">
+    <div class="w-full max-w-[1920px] mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div class="min-w-0 flex items-center gap-2.5">
+        <span class="px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-mono text-xs font-semibold shrink-0">{{ att.node.code }}</span>
+        <div class="min-w-0">
+          <div class="text-sm font-bold text-slate-900 truncate" title="{{ att.original_name }}">{{ att.original_name }}</div>
+          <div class="text-xs text-slate-500 tabular-nums">
+            {{ att.size_display }} · Tải lên {% if att.uploaded_by %}{{ att.uploaded_by.full_name }}{% else %}—{% endif %} ({{ att.created_at|datetime_vn }})
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button type="button" onclick="window.print()" class="btn btn-sm btn-outline text-xs">In</button>
+        <a href="/attachments/{{ att.id }}/download/" class="btn btn-sm btn-primary text-xs">Tải về bản gốc</a>
+      </div>
+    </div>
+
+    {% if preview_kind == 'xlsx' and xlsx and xlsx.sheet_names|length > 1 %}
+    <!-- Thanh chọn Sheet cho file Excel nhiều trang -->
+    <div class="w-full max-w-[1920px] mx-auto px-4 py-1.5 bg-slate-50 border-t border-slate-200 flex items-center gap-1.5 overflow-x-auto">
+      <span class="text-xs text-slate-500 shrink-0 mr-1">Sheet:</span>
+      {% for name in xlsx.sheet_names %}
+      <a
+        href="/attachments/{{ att.id }}/view/?sheet={{ forloop.counter0 }}"
+        class="px-2.5 py-1 rounded text-xs font-semibold whitespace-nowrap no-underline {% if xlsx.active_sheet == forloop.counter0 %}bg-blue-700 text-white{% else %}bg-white border border-slate-200 text-slate-700 hover:bg-slate-100{% endif %}"
+      >{{ name }}</a>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </header>
+
+  <main class="w-full max-w-[1920px] mx-auto p-3 sm:p-5 flex-1">
+    {% if parse_error %}
+    <div class="max-w-xl mx-auto bg-white border border-amber-300 rounded-xl p-6 text-center space-y-3 text-xs">
+      <div class="font-semibold text-amber-800">{{ parse_error }}</div>
+      <a href="/attachments/{{ att.id }}/download/" class="btn btn-sm btn-primary">Tải tệp về máy</a>
+    </div>
+
+    {% elif preview_kind == 'xlsx' and xlsx %}
+    <div class="space-y-2.5">
+      {% if xlsx.truncated %}
+      <div class="px-3.5 py-2 rounded-lg border border-amber-200 bg-amber-50 text-amber-900 text-xs flex flex-wrap items-center justify-between gap-2 no-print">
+        <span>Trang tính có nhiều dữ liệu — đang xem nhanh tối đa {{ xlsx.max_rows }} dòng đầu.</span>
+        <a href="/attachments/{{ att.id }}/download/" class="link link-primary font-semibold">Tải về bản gốc để xem đầy đủ</a>
+      </div>
+      {% endif %}
+
+      <div class="bg-white border border-slate-200 rounded-lg overflow-x-auto shadow-xs">
+        {% if xlsx.rows %}
+        <table class="w-full border-collapse text-xs">
+          <thead>
+            <tr class="bg-slate-100 text-slate-600">
+              <th class="border border-slate-200 px-2 py-1.5 text-center w-10 font-mono bg-slate-100 sticky left-0"></th>
+              {% for col in xlsx.headers %}
+              <th class="border border-slate-200 px-2.5 py-1.5 text-center font-mono font-semibold whitespace-nowrap">{{ col }}</th>
+              {% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in xlsx.rows %}
+            <tr class="{% if forloop.first %}bg-blue-50/40 font-semibold{% else %}hover:bg-slate-50{% endif %}">
+              <td class="border border-slate-200 px-2 py-1 text-center font-mono text-slate-400 bg-slate-50 sticky left-0 tabular-nums">{{ row.num }}</td>
+              {% for cell in row.cells %}
+              <td class="border border-slate-200 px-2.5 py-1.5 whitespace-pre-wrap max-w-[360px] align-top">{{ cell }}</td>
+              {% endfor %}
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% else %}
+        <div class="p-8 text-center text-xs text-slate-400">Sheet này không có dữ liệu.</div>
+        {% endif %}
+      </div>
+    </div>
+
+    {% elif preview_kind == 'docx' %}
+    <!-- Trang giấy A4 sạch cho file Word (.docx) -->
+    <article class="max-w-4xl mx-auto bg-white border border-slate-200 rounded-xl shadow-xs p-6 sm:p-10 space-y-3.5 text-sm leading-relaxed">
+      {% if docx_blocks %}
+        {% for b in docx_blocks %}
+          {% if b.kind == 'h1' %}
+          <h1 class="text-lg font-bold text-slate-900 pt-2">{{ b.text }}</h1>
+          {% elif b.kind == 'h2' %}
+          <h2 class="text-base font-bold text-slate-900 pt-1.5">{{ b.text }}</h2>
+          {% elif b.kind == 'h3' %}
+          <h3 class="text-sm font-bold text-slate-800 pt-1">{{ b.text }}</h3>
+          {% elif b.kind == 'table' %}
+          <div class="overflow-x-auto py-2">
+            <table class="w-full border-collapse text-xs">
+              <tbody>
+                {% for row in b.rows %}
+                <tr class="{% if forloop.first %}bg-slate-50 font-semibold{% endif %}">
+                  {% for cell in row %}
+                  <td class="border border-slate-300 px-2.5 py-1.5 align-top whitespace-pre-line">{{ cell }}</td>
+                  {% endfor %}
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          {% else %}
+          <p class="text-slate-800 whitespace-pre-line">
+            {% if b.runs %}{% for r in b.runs %}<span class="{% if r.bold %}font-bold{% endif %} {% if r.italic %}italic{% endif %} {% if r.underline %}underline{% endif %}">{{ r.text }}</span>{% endfor %}{% else %}{{ b.text }}{% endif %}
+          </p>
+          {% endif %}
+        {% endfor %}
+      {% else %}
+      <div class="py-8 text-center text-xs text-slate-400">Tài liệu Word này không có nội dung văn bản.</div>
+      {% endif %}
+    </article>
+    {% endif %}
+  </main>
+</body>
+</html>

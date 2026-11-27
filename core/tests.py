@@ -755,4 +755,75 @@ class TagSystemAcceptanceTests(TestCase):
         self.assertIn("notice=unavailable", r_unavail["Location"])
         self.assertIsNotNone(dv_self)
 
+    def test_inline_preview_pdf_xlsx_docx_and_permission_guard(self):
+        import openpyxl
+        from docx import Document
+
+        _, _, _, dv1, _ = self._create_base_tree()
+
+        # Tạo file Excel thật 2 sheet (có chuỗi chứa thẻ script để kiểm tra chống XSS)
+        wb = openpyxl.Workbook()
+        ws1 = wb.active
+        ws1.title = "TongHop"
+        ws1.append(["Hạng mục", "Giá trị"])
+        ws1.append(["Thép D20", "<script>alert(1)</script>"])
+        ws2 = wb.create_sheet("ChiTiet")
+        ws2.append(["Ghi chú sheet 2"])
+        xlsx_buf = io.BytesIO()
+        wb.save(xlsx_buf)
+        xlsx_file = SimpleUploadedFile(
+            "bang_tinh.xlsx",
+            xlsx_buf.getvalue(),
+            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+
+        # Tạo file Word thật có tiêu đề, đoạn văn & bảng
+        doc = Document()
+        doc.add_heading("Biên bản nghiệm thu", level=1)
+        doc.add_paragraph("Nội dung kiểm tra thực tế tại công trường.")
+        tbl = doc.add_table(rows=1, cols=2)
+        tbl.cell(0, 0).text = "Cột A"
+        tbl.cell(0, 1).text = "Đạt"
+        docx_buf = io.BytesIO()
+        doc.save(docx_buf)
+        docx_file = SimpleUploadedFile(
+            "bien_ban.docx",
+            docx_buf.getvalue(),
+            content_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        )
+
+        atts = services.add_assignment_attachments(self.cuong, dv1, [_make_valid_pdf("hd.pdf"), xlsx_file, docx_file])
+        att_pdf, att_xlsx, att_docx = atts
+
+        # Chống leak: LongDN (phòng BCT) không thể xem trước tệp của dv1 (phòng KTTM) -> 403
+        c_long = Client()
+        c_long.force_login(self.long_bct)
+        self.assertEqual(c_long.get(f"/attachments/{att_xlsx.id}/view/").status_code, 403)
+        self.assertEqual(c_long.get(f"/attachments/{att_pdf.id}/view/").status_code, 403)
+
+        # HangNT (người làm dv1) mở tab xem trực tiếp cả PDF, Excel 2 sheet & Word đều thành công
+        c_hang = Client()
+        c_hang.force_login(self.hang)
+
+        r_pdf = c_hang.get(f"/attachments/{att_pdf.id}/view/")
+        self.assertEqual(r_pdf.status_code, 200)
+        self.assertTrue(r_pdf["Content-Disposition"].startswith("inline;"))
+        r_pdf.close()
+
+        r_x0 = c_hang.get(f"/attachments/{att_xlsx.id}/view/")
+        self.assertEqual(r_x0.status_code, 200)
+        self.assertContains(r_x0, "Thép D20")
+        self.assertContains(r_x0, "&lt;script&gt;alert(1)&lt;/script&gt;")
+        self.assertNotContains(r_x0, "<script>alert(1)</script>")
+
+        r_x1 = c_hang.get(f"/attachments/{att_xlsx.id}/view/?sheet=1")
+        self.assertEqual(r_x1.status_code, 200)
+        self.assertContains(r_x1, "Ghi chú sheet 2")
+
+        r_doc = c_hang.get(f"/attachments/{att_docx.id}/view/")
+        self.assertEqual(r_doc.status_code, 200)
+        self.assertContains(r_doc, "Biên bản nghiệm thu")
+        self.assertContains(r_doc, "Cột A")
+
+
 

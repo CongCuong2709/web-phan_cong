@@ -501,6 +501,15 @@ class Attachment(models.Model):
         return self.comment_id is not None
 
     @property
+    def extension(self) -> str:
+        import os
+        return os.path.splitext(self.original_name or "")[1].lower()
+
+    @property
+    def is_previewable(self) -> bool:
+        return self.extension in {".jpg", ".jpeg", ".png", ".gif", ".webp", ".pdf", ".xlsx", ".docx"}
+
+    @property
     def size_display(self) -> str:
         if self.size_bytes < 1024:
             return f"{self.size_bytes} B"

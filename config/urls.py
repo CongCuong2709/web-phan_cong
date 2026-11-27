@@ -38,8 +38,9 @@ urlpatterns = [
     path("nodes/<int:node_id>/detail/", modals.detail_modal_view, name="node_detail"),
     path("nodes/<int:node_id>/edit/", modals.edit_node_submit_view, name="node_edit"),
     path("nodes/<int:node_id>/action/<str:action>/", modals.node_action_view, name="node_action"),
-    # Tệp đính kèm bảo mật
+    # Tệp đính kèm bảo mật (xem trực tiếp tab mới & tải về đều kiểm quyền)
     path("nodes/<int:node_id>/attachments/upload/", attachments.upload_assignment_attachment_view, name="attachment_upload"),
+    path("attachments/<int:att_id>/view/", attachments.preview_attachment_view, name="attachment_view"),
     path("attachments/<int:att_id>/download/", attachments.download_attachment_view, name="attachment_download"),
     path("attachments/<int:att_id>/delete/", attachments.delete_attachment_view, name="attachment_delete"),
 ]

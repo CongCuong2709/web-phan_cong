@@ -183,10 +183,18 @@
         <div class="flex flex-wrap gap-2">
           {% for att in assignment_files %}
           <div class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50">
-            <a href="/attachments/{{ att.id }}/download/" class="text-primary font-medium hover:underline truncate max-w-[260px]" title="{{ att.original_name }}">
+            {% if att.is_previewable %}
+            <a href="/attachments/{{ att.id }}/view/" target="_blank" rel="noopener" class="text-primary font-medium hover:underline truncate max-w-[240px]" title="Mở xem trong tab mới: {{ att.original_name }}">
               📎 {{ att.original_name }}
             </a>
             <span class="text-slate-400">({{ att.size_display }})</span>
+            <a href="/attachments/{{ att.id }}/download/" class="text-slate-500 hover:text-slate-900 font-semibold pl-1 border-l border-slate-200" title="Tải về máy">Tải</a>
+            {% else %}
+            <a href="/attachments/{{ att.id }}/download/" class="text-primary font-medium hover:underline truncate max-w-[240px]" title="Tải về: {{ att.original_name }}">
+              📎 {{ att.original_name }}
+            </a>
+            <span class="text-slate-400">({{ att.size_display }})</span>
+            {% endif %}
             {% if att.can_delete %}
             <form hx-post="/attachments/{{ att.id }}/delete/" hx-target="#detailDialogBody" hx-swap="innerHTML" hx-confirm="Xóa tệp giao việc '{{ att.original_name }}'?">
               {% csrf_token %}
@@ -268,9 +276,19 @@
             {% if c.attachments.all %}
             <div class="flex flex-wrap gap-2 pt-0.5">
               {% for att in c.attachments.all %}
-              <a href="/attachments/{{ att.id }}/download/" class="text-primary font-medium hover:underline">
-                📎 {{ att.original_name }} ({{ att.size_display }})
-              </a>
+              <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-slate-50 border border-slate-200">
+                {% if att.is_previewable %}
+                <a href="/attachments/{{ att.id }}/view/" target="_blank" rel="noopener" class="text-primary font-medium hover:underline" title="Mở xem trong tab mới">
+                  📎 {{ att.original_name }}
+                </a>
+                <span class="text-slate-400">({{ att.size_display }})</span>
+                <a href="/attachments/{{ att.id }}/download/" class="text-slate-500 hover:text-slate-900 font-semibold pl-1 border-l border-slate-200" title="Tải về máy">Tải</a>
+                {% else %}
+                <a href="/attachments/{{ att.id }}/download/" class="text-primary font-medium hover:underline">
+                  📎 {{ att.original_name }} ({{ att.size_display }})
+                </a>
+                {% endif %}
+              </span>
               {% endfor %}
             </div>
             {% endif %}
